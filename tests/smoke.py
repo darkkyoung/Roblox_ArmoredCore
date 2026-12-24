@@ -6,13 +6,13 @@ def simple(o):
  n=name(o)
  if o.attrib['class']=='Part':
   v=[i.text for i in o.find('Properties/CoordinateFrame')][:3]
-  return "{Name='%s',Position=v(%s),CFrame=cf(%s)}"%(n,','.join(v),','.join(v))
+  return "{FindFirstChildOfClass=function()return nil end,Size=v(1,2,3),Name='%s',Position=v(%s),CFrame=cf(%s),GetChildren=function()return {}end}"%(n,','.join(v),','.join(v))
  return "obj('%s',{%s})"%(n,','.join(simple(p) for p in o.findall('Item') if name(p) not in ['CastingFloor','Mill','OverheadCrane','Cupola']))
 s=Path('tests/stubs.luau').read_text()
 foundry=next(i for i in xml.findall('.//Item') if name(i)=='Foundry')
 s+="workspace.WaitForChild=function()return "+simple(foundry)+" end\n"
 s+='local modules={}\n'
-for n in ['Combat','Panel','Rig']:
+for n in ['Combat','Panel','Rig','Finish','Audio','Atmosphere']:
  s+='modules.'+n+'=(function()\n'+Path('src/'+n+'.luau').read_text()+'\nend)()\n'
 s+='local require=function(s)return modules[s]end\n'+Path('src/Pilot.client.luau').read_text()
 s+="""

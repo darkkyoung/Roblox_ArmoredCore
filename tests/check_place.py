@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/IronPit-v0.1.rbxl").read_bytes()
+place=Path("dist/IronPit-v0.2.rbxl").read_bytes()
 assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
 classes,instances=unpack_from('<II',place,16)
 library=ct.CDLL(ctypes.util.find_library('lz4'))

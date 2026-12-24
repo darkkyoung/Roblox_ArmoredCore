@@ -31,7 +31,7 @@ mt.__index=function(a,k)
 end
 local CFrame={new=cf,Angles=function()return cf() end,lookAt=cf}
 local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(t,k) t[k]=setmetatable({},{__index=function(_,a)return a end});return t[k] end})
-local Instance={new=function(n)return {ClassName=n,Play=noop}end}
+local Instance={new=function(n)return {ClassName=n,Play=noop,Emit=noop,Clear=noop}end}
 local Random={new=function()return {NextNumber=function(_,a,b)return a or .5 end}end}
 local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=noop}
@@ -47,3 +47,8 @@ workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
 workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>90) end
 local services={Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
 local game={GetService=function(_,k)return services[k] end,IsLoaded=function()return true end}
+local NumberRange={new=noop}
+local ColorSequence={new=noop}
+local NumberSequence={new=noop}
+local NumberSequenceKeypoint={new=noop}
+local task={defer=noop,wait=noop}

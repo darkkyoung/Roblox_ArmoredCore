@@ -1,5 +1,5 @@
 """Generate the editable Studio set and articulated rig groups using stock parts."""
-from math import sin,cos,pi,radians,sqrt
+from math import sin,cos,pi,radians,sqrt,atan2,asin,degrees
 from pathlib import Path
 from random import Random
 import xml.etree.ElementTree as ET
@@ -33,7 +33,12 @@ def part(parent,n,pos,size,color=steel,mat=metal,rot=(0,0,0),shape=1,solid=False
     for k,v in [('Anchored',True),('CanCollide',solid),('CanTouch',False),('CanQuery',solid),('CastShadow',min(size)>.13 and mat!=glow)]:put(p,'bool',k,str(v).lower())
     put(p,'Color3uint8','Color3uint8',col(color));put(p,'token','Material',mat);put(p,'token','shape',shape)
     put(p,'token','TopSurface',0);put(p,'token','BottomSurface',0)
+    if color in (silver,light) and mat==metal:put(p,'float','Reflectance',.18)
     return el
+def tube(parent,n,start,end,d,col,mat=metal):
+    x,y,z=[b-a for a,b in zip(start,end)]
+    length=sqrt(x*x+y*y+z*z)
+    return part(parent,n,tuple((a+b)*.5 for a,b in zip(start,end)),(length+.035,d,d),col,mat,(0,degrees(atan2(-z,x)),degrees(asin(y/length))),2)
 def cyl(parent,n,pos,h,d,color,axis='y',mat=metal):
     return part(parent,n,pos,(h,d,d),color,mat,{'x':(0,0,0),'y':(0,0,90),'z':(0,90,0)}[axis],2)
 def lamp(el,color,brightness,radius):
@@ -57,7 +62,7 @@ floor=group(world,'CastingFloor')
 part(floor,'Slab',(0,-1.06,0),(218,2,246),'44484B',concrete,solid=True)
 for i in range(-6,6):
     for j in range(-7,7):
-        part(floor,'Slab',(i*18+9,-.1,j*18+9),(17.92,.2,17.92),rng.choice(('5B5F60','575B5D','555A5C','575A5A')),concrete)
+        part(floor,'Slab',(i*18+9,-.1,j*18+9),(17.92,.2,17.92),rng.choice(('555859','515557','52555A','505456')),concrete)
 for s in (-1,1):
     for x in (18,52):
         part(floor,'Channel',(x*s,.012,0),(2,.035,174),black)
@@ -78,7 +83,7 @@ for s in (-1,1):
         part(hall,'Bay',(105*s,31,z),(1,64,20.95),'41474F',rust)
         for k in range(-2,3):
             part(hall,'Rib',(104*s,31,z+k*4),(.42,59,.48),iron)
-        part(hall,'Glass',(103.6*s,45,z),(.25,12,18),'98A9B6',rubber)
+        part(hall,'Glass',(103.6*s,45,z),(.25,12,18),'A9BDC7',glow)
         for y in (39,45,51):part(hall,'Transom',(103*s,y,z),(.37,.42,19),steel)
         for k in (-6,-2,2,6):part(hall,'Mullion',(103*s,45,z+k),(.4,12,.36),dark)
         part(hall,'Girder',(96*s,31,z),(3,63,2.4),dark)
@@ -96,7 +101,7 @@ for s in (-1,1):
     part(hall,'Endwall',(0,30,119*s),(216,64,2),'494B4C',concrete)
     for i in range(-5,6):
         part(hall,'EndRib',(19*i,32,s*116),(1.6,64,2),iron)
-        part(hall,'HighWindow',(19*i,48,s*116.8),(16,13,.5),'A5B6C2',rubber)
+        part(hall,'HighWindow',(19*i,48,s*116.8),(16,13,.5),'A3B8C7',glow)
         for y in (44,48,52):part(hall,'Mullion',(19*i,y,116.35*s),(16,.28,.35),iron)
     for i in (-1,1):
         part(hall,'Shutter',(i*53,12,114*s),(31,24,1),dark)
@@ -150,6 +155,109 @@ for x in (-40,40):
                 part(cover,'Hazard',(x+i*2.35,10.5,z+s*8.2),(.91,1.15,.12),yellow,metal,(0,0,-28))
                 part(cover,'Hazard',(x+s*7.2,10.5,z+i*2.6),(.12,1.15,.91),yellow,metal,(28,0,0))
             part(cover,'Marker',(x+s*6,13.4,z),(.7,.6,2.3),amber,glow)
+# The active furnaces sit outside the playable rectangle. Keep the lane dimensions exact.
+works=group(world,'HotWorks')
+for s in (-1,1):
+    z=103*s
+    for i in (-1,1):
+        x=i*13.4
+        part(works,'Refractory',(x,12.1,z-15.3*s),(4.2,18,4.9),'493933',rust)
+        for y in (5,11,18):part(works,'FireBand',(x,y,z-15.3*s),(4.62,.7,5.4),dark)
+        tube(works,'WaterFeed',(i*13,19,z-13*s),(i*22,29,z-6*s),2.92,'654131',rust)
+        # Coupling rings on the sloped feed
+        for t in (.1,.27,.71,.91):
+            def pt(t):return (i*(13+9*t),19+10*t,z-(13-7*t)*s)
+            tube(works,'Flange',pt(t),pt(t+.052),3.53,iron)
+    part(works,'FurnaceMouth',(0,11.8,s*88.3),(22.8,13,1.2),'FF6715',glow)
+    part(works,'Crucible',(0,10.6,s*87.54),(18.91,9.3,.48),'FFAC25',glow)
+    part(works,'WhiteHot',(0,8.4,s*87.19),(16,4.18,.3),'FFE292',glow)
+    part(works,'DripRail',(0,18.35,s*87.18),(26.5,2.11,2.37),'713C24',rust)
+    part(works,'Lintel',(0,19.8,s*86.7),(28.4,.88,3.34),steel)
+    for j in range(-9,10):
+        h=rng.uniform(1.2,4.9)
+        part(works,'SlagTooth',(j*1.21,17.62-h*.5,86.97*s),(.85,h,.48),'572E20',rust)
+        if j%4==0:part(works,'HotLip',(j*1.21,17.51-h,86.95*s),(.7,.31,.59),'FF6B23',glow)
+    for j in range(-6,7):
+        h=rng.uniform(1.5,4.7)
+        part(works,'Stream',(j*1.13,7.6-h*.5,86.87*s),(rng.uniform(.26,.96),h,.36),'FFB33A',glow)
+    for x in (-10,10):lamp(part(works,'Firebox',(x,7.1,86.4*s),(2.4,3.2,.9),amber,glow),'FF7627',2.8,36)
+    for y,r in ((23,19),(34.6,16)):
+        for i in range(-4,5):
+            a=i*pi/14
+            x,v=r*sin(a),s*(105-r*cos(a))
+            part(works,'FurnaceWalk',(x,y,v),(r*.226,.55,3.5),dark,plate,(0,-s*i*180/14,0))
+            x,v=(r+1.61)*sin(a),s*(105-(r+1.61)*cos(a))
+            part(works,'Post',(x,y+1.5,v),(.17,3,.17),yellow)
+            for h in (1.46,2.96):part(works,'Guardrail',(x,y+h,v),((r+1.61)*.226,.15,.17),yellow,metal,(0,-s*i*180/14,0))
+    for x in (-53,53):
+        for k in (-1,1):
+            part(works,'DoorFrame',(x+16.6*k,12,s*111.5),(2.3,26,4.5),'71432C',rust)
+            for h in (3,7,11):part(works,'Track',(x+16.6*k,h,s*109),(2.39,1.27,.38),yellow)
+        lamp(part(works,'EntryLight',(x,23.4,s*110),(19,.48,1.26),'FFF1D2',glow),'FFC68B',2.4,31)
+        for k in range(-2,3):
+            for h in (4,8,12):cyl(works,'Coil',(x+k*5.67,h+1,s*101),8.7,4.2,iron,'z')
+    for i in range(-2,3):
+        x=s*78.2;v=i*37
+        part(works,'ValvePanel',(x,6.9,v),(4.1,13.8,8.3),steel,plate)
+        cyl(works,'Valve',(x-s*2.2,7,v),1.3,5,iron,'x')
+        cyl(works,'ValveHub',(x-s*2.9,7,v),1.1,2.94,'A1462C','x')
+        for j in range(6):
+            a=j*pi/3
+            cyl(works,'ValveBolt',(x-s*2.93,7+2.1*sin(a),v+2.1*cos(a)),.44,.39,light,'x')
+        for k in (-1,1):
+            cyl(works,'SteamRiser',(s*80,13.4,v+k*5),26.8,1.84,'855036')
+            for h in (6,13,21,26):cyl(works,'Band',(s*80,h,v+k*5),.48,2.28,steel)
+        part(works,'LampHousing',(x,14,v),(4.6,.92,8.6),dark)
+        lamp(part(works,'TaskLamp',(x-2.42*s,13.76,v),(.29,.52,5.83),white,glow),'FFAD65',1.87,26)
+    # Side aisles light the centre independently of the player's camera.
+    for z in (-54,0,54):
+        x=31*s
+        for j in (-1,1):cyl(works,'DropCable',(x+3*j,44,z),25,.15,black)
+        part(works,'Floodlight',(x,31.67,z),(8,1.16,3.8),dark)
+        lamp(part(works,'Diffuser',(x,30.96,z),(7.31,.36,3.27),'DDEBFF',glow),'C1DCFF',1.7,42)
+    for z in (-72,0,72):
+        # Catenaries and insulators
+        for n in range(12):
+            def run(t):return (s*(85-151*t),53-9.7*4*t*(1-t),z)
+            tube(works,'Cable',run(n/12),run((n+1)/12),.27,black)
+    for z in (-48,48):
+        part(works,'TrolleyRail',(s*64,37.9,z),(6,2,9.6),iron)
+        cyl(works,'Winch',(s*64,36.2,z),6,3.65,'8B4D25','z')
+        for k in (-1,1):cyl(works,'Cable',(s*64,28,z+k*1.14),16,.17,black)
+        part(works,'HoistBlock',(s*64,20,z),(3.9,3.25,3.68),yellow)
+        tube(works,'Hook',(s*64,19,z),(s*64,16.61,z),.59,dark)
+        tube(works,'Hook',(s*64,16.6,z),(s*65.8,16.34,z),.63,dark)
+        tube(works,'Hook',(s*65.8,16.34,z),(s*66.46,17.75,z),.62,dark)
+    for i in range(-7,8):
+        part(works,'Bedding',(s*74,2,i*11.1),(4.45,4.06,1.19),steel)
+        part(works,'Reflector',(s*71.7,3.14,i*11.1),(.12,.45,.81),amber,glow)
+    for i in range(-6,7):
+        part(works,'Bedding',(i*11,2,s*88),(1.2,4.1,4.7),steel)
+        part(works,'Reflector',(i*11,3.14,s*85.57),(.84,.52,.13),amber,glow)
+    for x in (18*s,52*s):
+        for n in range(-11,12):
+            part(floor,'Clip',(x,.081,7.45*n),(2.17,.085,.29),steel)
+    for z in (-66,66):
+        for j in range(-3,4):
+            part(floor,'Hatch',(s*37+j*2.35,.039,z),(.86,.061,5.87),'AE8545',metal,(0,-32,0))
+        for c in (-1,1):part(floor,'Boundary',(s*37,.042,z+c*2.96),(22,.06,.36),yellow)
+    for z in (-31,31):
+        for j in range(3):
+            for i in (-1,1):part(floor,'Vee',(s*12+1.22*i,.046,z+(j-1)*2.3),(2.89,.058,.49),'D3BE91',metal,(0,-i*(1 if z>0 else -1)*29,0))
+# Flush side plating and tie-downs on each refractory mold
+for block in covers.findall('Item'):
+    loc=block.find("Item/Properties/CoordinateFrame")
+    x,z=float(loc.findtext('X')),float(loc.findtext('Z'))
+    for s in (-1,1):
+        for j in (-1,1):
+            part(block,'ShieldPanel',(x+j*3.03,5.64,z+s*8.12),(5.78,7.38,.3),'655B4E',rust)
+            part(block,'ShieldPanel',(x+s*7.16,5.64,z+j*3.57),(.36,7.38,6.82),iron,plate)
+            part(block,'Reinforce',(x+j*5.27,5.67,z+s*8.39),(.49,7.5,.43),steel)
+        for i in (-1,0,1):part(block,'Rib',(x+s*7.44,5.64,z+i*6.34),(.35,7.91,.57),light)
+        part(block,'Belt',(x,2.08,z+s*8.36),(12.53,.62,.35),yellow)
+        label(part(block,'ID',(x,6.23,z+s*8.34),(6.57,2.32,.32),dark),('C' if x<0 else 'D')+('  03' if z<0 else '  04'),s<0)
+    for j in (-1,0,1):part(block,'Deck',(x+j*4.11,13.12,z),(3.94,.21,14.62),steel,plate)
+
 def rig(name,s,base,trim):
     model=group(world,name)
     # All group anchors face local -Z. The opponent is assembled facing +Z.
@@ -158,13 +266,30 @@ def rig(name,s,base,trim):
         lim=group(model,key); joint=pivot
         marker=b('Joint',(0,0,0),(.2,.2,.2),dark)
         put(marker.find('Properties'),'float','Transparency',1)
-    def b(n,offset,size,color=base,rot=(0,0,0),mat=metal,axis=None):
+    def b(n,offset,size,color=base,rot=(0,0,0),mat=metal,axis=None,shape=1):
         x,y,z=[a+c for a,c in zip(joint,offset)]
         pos=(s*x,y,s*(z+48))
         if axis:return cyl(lim,n,pos,size[0],size[1],color,axis,mat)
         rx,ry,rz=rot
-        return part(lim,n,pos,size,color,mat,(rx*s,ry+(180 if s<0 else 0),rz*s))
+        return part(lim,n,pos,size,color,mat,(rx*s,ry+(180 if s<0 else 0),rz),shape)
     def c(n,p,h,d,col,axis='x',mat=metal):return b(n,p,(h,d),col,mat=mat,axis=axis)
+    def hose(nodes,d=.22,col='181B1F'):
+        def worldPoint(q):
+            x,y,z=[u+v for u,v in zip(joint,q)]
+            return (s*x,y,s*(z+48))
+        for i,(start,end) in enumerate(zip(nodes,nodes[1:])):
+            a1,b1=worldPoint(start),worldPoint(end)
+            tube(lim,'Hose',a1,b1,d,col,rubber)
+            if i in (0,len(nodes)-2):
+                tube(lim,'Ferrule',a1,tuple(.36*u+.64*v for u,v in zip(a1,b1)),d*1.46,light)
+            else:part(lim,'Bend',a1,(d,d,d),col,rubber,shape=0)
+    def bevel(pos,sz,rot,paint):
+        b('Chamfer',pos,sz,paint,rot,shape=3)
+    def stripe(pos,w,height,angle=0):
+        x,y,z=pos
+        b('CautionBar',pos,(w,height,.086),dark,(0,0,angle))
+        for n in (-2,-1,0,1,2):
+            b('Chevron',(x+n*w*.175,y,z+.052),(w*.082,height*.91,.051),yellow,(0,0,-26+angle))
     def studs(z,y,width):
         for a in (-1,1):c('Bolt',(width*a,y,z),.15,.22,light,'z')
     lim=joint=None
@@ -189,6 +314,29 @@ def rig(name,s,base,trim):
         b('RollBar',(i*2,2.07,0),(.3,.42,2.5),silver)
         b('Cheek',(i*1.7,-1.12,-2.29),(.42,.81,.14),yellow,(0,0,-26))
     studs(-2.36,-1.4,1.15);studs(2.71,1.6,1.74)
+    # Split service hatch, exhaust louvres, recessed numerals and lifting eyes.
+    b('Hatch',(0,.09,2.98),(2.63,2.46,.25),iron,mat=plate)
+    b('Door',(0,.16,3.14),(2.38,2.08,.14),base)
+    label(b('UnitID',(0,.28,3.23),(1.94,1.04,.06),dark),'07' if s>0 else '12',False)
+    stripe((0,-.62,3.23),2.38,.43)
+    for i in (-1,1):
+        for y in (-.86,.99):c('Lock',(i*1.21,y,3.2),.21,.23,silver,'z')
+        b('Spine',(i*1.71,.04,2.85),(.37,3.27,.37),steel)
+        b('Mount',(i*1.48,-1.64,2.52),(.67,.59,.87),black)
+        c('Thruster',(i*1.48,-1.64,2.96),.69,.87,steel,'z')
+        c('Nozzle',(i*1.48,-1.64,3.33),.1,.66,black,'z')
+        c('Jet',(i*1.48,-1.64,3.41),.08,.39,amber,'z',glow)
+        for y in (.43,1.23,2.04):c('HeatShield',(i*2.44,y,1.96),.17,.94,steel,'y')
+        hose([(i*1.64,-1.55,2.23),(i*1.48,-2.17,2.36),(i*.83,-2.52,2.21),(i*.67,-2.68,1.37)],.28)
+        b('Mandible',(i*2.74,.02,-2.24),(.48,2.27,.41),steel,(-13,0,8*i))
+        b('ChestVent',(i*1.31,-.86,-2.33),(1.48,.73,.27),dark)
+        for h in (-.21,0,.21):b('Blade',(i*1.31,-.86+h,-2.5),(1.19,.089,.13),light,(17,0,0))
+    b('Keel',(0,-1.03,-2.37),(.79,1.77,.59),base,(20,0,0))
+    bevel((0,-1.84,-1.69),(3.7,.86,1.1),(180,180,0),steel)
+    if s<0:
+        for i in (-1,1):
+            b('BreakerChest',(i*2,.68,-2.49),(.87,3.62,.61),red,(-24,0,12*i))
+            b('Reflector',(i*2,.72,-2.88),(.9,.44,.12),white,(-24,0,12*i))
     limb('Head',(0,11.5,-.22))
     c('Turret',(0,-.67,0),.78,1.96,dark,'y')
     b('Scanner',(0,0,0),(2.74,1.42,2.36),base)
@@ -196,6 +344,12 @@ def rig(name,s,base,trim):
     b('Face',(0,0,-1.22),(2.34,.87,.29),black)
     for j in range(3):
         for k in (-1,1):b('Sensor',((j-1)*.6,k*.16,-1.4),(.46,.16,.12),trim,mat=glow)
+    b('HeadRear',(0,0,1.19),(2.35,.92,.24),dark)
+    for n in range(4):b('Signal',(-.72+n*.48,.08,1.33),(.3,.21,.1),trim,mat=glow)
+    for i in (-1,1):
+        c('Temple',(1.39*i,.06,0),.32,1.05,steel)
+        c('Ear',(1.59*i,.06,0),.12,.58,black)
+        b('Sunshade',(i*1.13,.19,-1.31),(.15,.93,.44),base,(-16,0,0))
     for a in (-1,1):
         tag='L' if a==-1 else 'R'
         limb('Thigh'+tag,(a*1.87,6.24,0))
@@ -203,6 +357,10 @@ def rig(name,s,base,trim):
         b('Link',(0,-1.46,0),(1.9,2.35,1.99),iron)
         b('Guard',(a*.86,-1.25,.02),(.64,2.48,2.24),base,(0,0,a*6))
         for j in (-1,1):c('Rod',(j*.51,-1.62,-.9),2.1,.41,silver,'y')
+        b('HipSkirt',(a*1.09,-.72,.68),(.64,1.77,1.73),base,(0,12*a,a*9))
+        c('RearStrut',(0,-1.6,1.16),2.53,.85,silver,'y')
+        c('Sleeve',(0,-.9,1.16),1.08,1.12,iron,'y')
+        for y in (-1.32,-.51):c('Ring',(0,y,1.16),.16,1.28,light,'y')
         limb('Shin'+tag,(a*2.05,3.6,-1))
         c('Knee',(0,0,0),2.94,1.91,black)
         c('Hub',(a*1.53,0,0),.35,1.41,base)
@@ -211,11 +369,24 @@ def rig(name,s,base,trim):
         b('Plate',(0,-1.08,-.98),(2.59,2.71,.81),base,(5,0,0))
         b('Stripe',(0,-.61,-1.44),(2.62,.36,.11),yellow if s>0 else white,(5,0,0))
         for j in (-1,1):c('Spring',(j*.92,-1.49,.86),2.22,.55,light,'y')
+        b('Calf',(0,-1.39,1.15),(1.48,1.84,.49),base,(8,0,0))
+        for n in range(3):b('Recess',(0,-1.66+n*.32,1.45),(1.09,.14,.17),black,(8,0,0))
+        for side in (-1,1):
+            b('ShinEdge',(side*1.24,-1.25,-.56),(.24,2.31,1.13),steel,(5,0,0))
+            c('Seal',(side*.92,-1.94,.86),.27,.69,black,'y')
+        bevel((0,-.04,-1.38),(2.58,.85,.74),(0,0,0),base)
+        c('Nut',(a*1.91,0,0),.26,.46,dark)
         limb('Boot'+tag,(a*2.22,1,0))
         b('Sole',(0,-.68,-.32),(3.39,.65,4.87),black,mat=plate)
         b('Cast',(0,-.04,-.25),(3.2,.85,4.42),iron)
         b('Toe',(0,.37,-1.35),(3.22,.68,2.41),base,(-12,0,0))
         for j in (-1,0,1):b('Cleat',(j*.91,-.24,-2.51),(.65,.67,.21),light)
+        bevel((0,.62,-1.74),(2.99,.57,1.94),(0,0,0),base)
+        c('Ankle',(0,.53,.23),3.41,1.28,steel)
+        c('Pin',(a*1.75,.53,.23),.24,.87,light)
+        b('Heel',(0,.07,1.66),(3.24,.98,1.03),base)
+        for n in range(5):b('Tread',(a*1.69,-.61,-2.09+n*.91),(.21,.51,.55),steel)
+        stripe((0,.04,2.21),2.52,.53)
         limb('Arm'+tag,(a*4.12,9.23,0))
         c('Bearing',(0,0,0),3.34,2.96,black)
         c('Hub',(a*1.58,0,0),.5,2.22,iron)
@@ -227,24 +398,61 @@ def rig(name,s,base,trim):
         for j in (-1,1):c('Piston',(j*.73,-1.68,0),2.48,.74,silver,'y')
         c('Elbow',(0,-2.51,0),2.97,2.01,iron)
         studs(1.94,.23,.85)
+        # Broad sloped fenders above a visible axle and flexible hydraulic line.
+        bevel((a*1.83,.87,.03),(3.66,1.18,1.06),(0,-90*a,0),base)
+        bevel((0,1.29,-1.78),(3.35,.85,.83),(0,0,-a*13),base)
+        b('ShoulderLip',(a*1.66,.5,0),(.28,.42,3.94),steel,(0,0,-a*13))
+        b('CrashBar',(0,1.98,.24),(.28,.28,2.65),dark)
+        for z in (-1.02,1.5):b('Handle',(0,1.71,z),(.28,.64,.28),dark)
+        c('BearingCover',(a*2.05,0,0),.14,1.15,black)
+        c('Spindle',(a*2.13,0,0),.14,.65,light)
+        for n in range(5):
+            ang=n*2*pi/5
+            c('Lug',(a*1.87,.92*sin(ang),.92*cos(ang)),.22,.17,silver)
+        hose([(a*1.36,.02,1.63),(a*1.72,-.31,2.37),(a*1.93,-.93,2.66),(a*1.95,-1.98,2.34),(a*1.54,-2.63,1.58),(a*1.1,-2.58,.53)],.33)
+        for j in (-1,1):c('Seal',(j*.73,-1.24,0),.36,.96,dark,'y')
+        b('JointSkin',(0,-2.44,1.07),(2.52,1.23,.65),base,(9,0,0))
+        stripe((0,-2.42,1.46),2.33,.64)
+        b('Edge',(0,.83,1.94),(2.85,.2,.13),steel,(0,0,-a*13))
+        for j in (-1,1):c('RearBolt',(j*1.25,.36-j*a*.26,1.97),.16,.22,black,'z')
+        if s<0:
+            b('Mantle',(a*.29,1.96,.08),(3.62,.72,3.88),red,(0,0,-18*a))
+            b('WhiteBand',(a*.29,2.35,.08),(.62,.12,3.89),white,(0,0,-18*a))
+            b('Bulwark',(a*1.55,.97,-1.73),(1.53,3.22,.77),red,(-16,0,-14*a))
     limb('Gun',(-4.12,6.72,0))
     c('Motor',(0,0,-1.33),3.86,2.89,dark,'z')
     b('Casing',(0,.74,-1.34),(2.97,1.62,3.26),base)
     for x in (-1,1):
         b('Feed',(1.41*x,0,-1.5),(.61,1.81,2.94),iron)
         b('Line',(1.74*x,.15,-1.85),(.12,.65,1.82),yellow)
+    c('Drum',(-1.48,.02,-1.31),1.38,3.36,iron)
+    c('DrumCap',(-2.21,.02,-1.31),.22,2.67,base)
+    c('DrumPin',(-2.38,.02,-1.31),.2,1.29,steel)
+    for n in range(6):b('Vent',(0,1.58,-.27-.41*n),(1.87,.16,.21),dark)
+    for side in (-1,1):b('Skid',(side*1.31,1.58,-1.26),(.24,.31,3.39),steel)
+    hose([(-1.32,.1,.21),(-1.69,-.74,.73),(-1.45,-1.39,.5),(-.38,-1.32,-.27)],.31)
     limb('Rotor',(-4.12,6.72,-3.17))
     for i in range(6):
         t=i*pi/3
         c('Barrel',(.76*sin(t),.76*cos(t),-2),4.22,.48,steel,'z')
         c('Opening',(.76*sin(t),.76*cos(t),-4.12),.12,.31,black,'z')
     for z in (-.1,-1.43,-3.73):c('Clamp',(0,0,z),.36,2.41,iron,'z')
+    for n in range(6):
+        angle=pi*n/3
+        c('Brake',(.76*sin(angle),.76*cos(angle),-3.98),.37,.59,light,'z')
     limb('Drive',(4.12,6.72,0))
     b('Pump',(0,0,-1.2),(2.94,2.89,3.58),base)
     for dz in (-.45,-2.68):b('Brace',(0,0,dz),(3.12,3.06,.38),iron)
     for i in (-1,1):
         c('Rod',(i*.84,.55,-4),3.54,.62,silver,'z')
         c('Guide',(i*.84,-.59,-4),3.54,.78,steel,'z')
+    for z in (-.52,-2.67):
+        for i in (-1,1):c('Bolt',(i*1.11,1.58,z),.16,.29,light,'y')
+    for a in (-1,1):
+        b('Ribbed',(a*1.55,.04,-1.56),(.16,1.46,1.69),iron,mat=plate)
+        c('Collar',(a*.84,.55,-3.06),.57,.91,steel,'z')
+    b('Inset',(0,1.48,-1.57),(1.99,.18,1.56),dark)
+    for i in (-1,0,1):b('Pressure',(0,1.59,-1.59+i*.37),(1.39,.08,.17),trim,mat=glow)
     limb('Ram',(4.12,6.72,-5))
     c('Piston',(0,0,1.68),4.88,1.52,light,'z')
     b('Fist',(0,0,0),(3.62,3.33,2.85),base)
@@ -253,10 +461,19 @@ def rig(name,s,base,trim):
     for j in (-1,1):
         b('Rail',(j*1.82,0,0),(.32,2.24,2.49),steel)
         for k in (-1,0,1):b('Warning',(j*2,.0,k*.77),(.08,1.67,.38),yellow,(-22,0,0))
+    for i in (-1,1):
+        b('Bumper',(i*1.42,1.67,0),(.46,.32,2.9),dark)
+        for z in (-.9,.91):c('Stud',(i*1.41,1.87,z),.15,.28,silver,'y')
+        c('Socket',(i*1.17,0,1.55),.5,.83,iron,'z')
+    b('WearPlate',(0,1.68,.04),(2.14,.14,1.97),steel,mat=plate)
     if s<0:
         for j in (-1,1):b('Jaw',(j*1.4,0,-2.46),(.6,1.9,1.93),red,(0,j*14,0))
         b('Buckler',(1.9,.26,.28),(.56,5.5,4.88),red,(0,-22,0))
         b('Band',(2.22,.27,.44),(.16,.69,4.86),white,(0,-22,0))
+        for a in (-1,1):
+            b('Talon',(a*1.64,0,-3.01),(.93,2.01,2.77),steel,(0,-a*14,0))
+            bevel((a*1.34,0,-4.55),(1.99,1.41,1.96),(0,0,-90*a),light)
+            b('ShieldRim',(1.88,.23+a*2.7,.28),(.86,.38,5.18),steel,(0,-22,0))
 rig('Foundry07',1,'CE6124','FFF195')
 rig('Breaker12',-1,'9A3328','FF4D23')
 Path('build').mkdir(exist_ok=True)

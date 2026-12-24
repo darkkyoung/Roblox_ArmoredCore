@@ -8,6 +8,9 @@ local Starter=game:GetService('StarterGui')
 local Combat=require(RS:WaitForChild('Combat'))
 local Rig=require(RS:WaitForChild('Rig'))
 local Panel=require(RS:WaitForChild('Panel'))
+local Finish=require(RS:WaitForChild('Finish'))
+local Audio=require(RS:WaitForChild('Audio'))
+local Mill=require(RS:WaitForChild('Atmosphere'))
 local scene=workspace:WaitForChild('Foundry')
 if not game:IsLoaded() then game.Loaded:Wait() end
 local rigs={Rig.new(scene:WaitForChild('Foundry07'),false),Rig.new(scene:WaitForChild('Breaker12'),true)}
@@ -21,7 +24,15 @@ pit.Name='TransientFX';pit.Parent=workspace
 local white=Color3.fromRGB(255,233,167)
 local orange=Color3.fromRGB(255,144,37)
 local blue=Color3.fromRGB(155,232,244)
-local ash=Color3.fromRGB(133,130,123)
+local ash=Color3.fromRGB(155,151,143)
+local shrapnel=Color3.fromRGB(86,70,58)
+local function fadePart(p,value)
+	p.LocalTransparencyModifier=value
+	for _,d in p:GetChildren() do
+		if d.Name=='Patina' then d.LocalTransparencyModifier=value end
+		if d:IsA('SurfaceGui') then d.Enabled=value==0 end
+	end
+end
 local effects={}
 local function fxPart()
 	local f=Instance.new('Part')
@@ -31,12 +42,12 @@ local function fxPart()
 end
 for i=1,136 do effects[i]={part=fxPart(),life=0} end
 local cursor=0
-local function effect(p,v,color,length,width,life,smoke)
+local function effect(p,v,color,length,width,life,chip)
 	cursor=cursor%#effects+1
 	local e=effects[cursor]
-	e.pos=p;e.v=v;e.life=life;e.full=life;e.width=width;e.length=length;e.smoke=smoke
-	e.part.Color=color;e.part.Material=smoke and Enum.Material.SmoothPlastic or Enum.Material.Neon
-	e.part.Shape=smoke and Enum.PartType.Ball or Enum.PartType.Block
+	e.pos=p;e.v=v;e.life=life;e.full=life;e.width=width;e.length=length;e.chip=chip;e.bounced=false
+	e.part.Color=color;e.part.Material=chip and Enum.Material.Metal or Enum.Material.Neon
+	
 	e.part.Transparency=1
 end
 local function sparks(pos,n,tint,power)
@@ -45,9 +56,42 @@ local function sparks(pos,n,tint,power)
 		effect(pos,vel,rng:NextNumber()<.36 and white or tint,rng:NextNumber(.38,1.85),rng:NextNumber(.055,.17),rng:NextNumber(.12,.46))
 	end
 end
+-- Pooled dust and vapour bursts. Emitters move while their existing particles stay behind.
+local plumes={}
+local plumeIndex=0
+for i=1,14 do
+	local root=fxPart()
+	local smoke=Instance.new('ParticleEmitter')
+	smoke.Enabled=false;smoke.Rate=0;smoke.LockedToPart=false
+	smoke.Texture='rbxasset://textures/particles/smoke_main.dds'
+	smoke.Color=ColorSequence.new(ash,Color3.fromRGB(78,76,73))
+	smoke.LightInfluence=.52;smoke.LightEmission=.087
+	smoke.SpreadAngle=Vector2.new(66,66)
+	smoke.Speed=NumberRange.new(2,8);smoke.Drag=1.7
+	smoke.Lifetime=NumberRange.new(.38,.88)
+	smoke.Rotation=NumberRange.new(-180,180);smoke.RotSpeed=NumberRange.new(-72,72)
+	smoke.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,.56),NumberSequenceKeypoint.new(.45,.75),NumberSequenceKeypoint.new(1,1)})
+	smoke.Parent=root;plumes[i]={root,smoke}
+end
 local function puff(pos,n,scale)
+	plumeIndex=plumeIndex%#plumes+1
+	local pair=plumes[plumeIndex]
+	pair[1].Position=pos
+	pair[2].Size=NumberSequence.new(scale*.87,scale*3.8)
+	pair[2]:Emit(n)
+end
+local function shards(pos,n,away)
 	for _=1,n do
-		effect(pos,V(rng:NextNumber(-5,5),rng:NextNumber(1,6),rng:NextNumber(-5,5)),ash,0,scale*rng:NextNumber(.7,1.7),.58,true)
+		local velocity=V(rng:NextNumber(-16,16),rng:NextNumber(6,26),rng:NextNumber(-16,16))+away*rng:NextNumber(1,13)
+		effect(pos,velocity,shrapnel,rng:NextNumber(.32,.76),rng:NextNumber(.12,.39),rng:NextNumber(.47,1.03),true)
+	end
+end
+local function burst(pos,dir,tint,radius)
+	-- White core, hot fragments and a short transverse flare.
+	for i=0,6 do
+		local theta=i*math.pi/7
+		local tangent=V(-dir.Z*cos(theta),sin(theta),dir.X*cos(theta))
+		effect(CFrame.lookAt(pos,pos+tangent),V(0,0,0),i%2==0 and white or tint,radius*(i==0 and 2.8 or rng:NextNumber(.65,1.6)),radius*.107,.093)
 	end
 end
 local function animateFX(dt)
@@ -57,12 +101,20 @@ local function animateFX(dt)
 		local f=e.part
 		if e.life<=0 then f.Transparency=1;continue end
 		local t=1-e.life/e.full
-		if e.smoke then
-			e.pos+=e.v*dt;f.CFrame=C(e.pos);f.Transparency=.63+t*.37
-			local w=e.width*(1+t*1.6);f.Size=V(w,w,w)
-		elseif e.v.Magnitude>.001 then
-			e.v-=V(0,58*dt,0);e.pos+=e.v*dt
-			f.CFrame=CFrame.lookAt(e.pos,e.pos+e.v);f.Size=V(e.width,e.width,e.length*(1-t*.7));f.Transparency=t*t
+		if e.v.Magnitude>.001 then
+			e.v-=V(0,(e.chip and 78 or 61)*dt,0);e.pos+=e.v*dt
+			if e.pos.Y<.12 and e.v.Y<0 then
+				e.pos=V(e.pos.X,.13,e.pos.Z)
+				e.v=V(.67*e.v.X,-.34*e.v.Y,.67*e.v.Z)
+				if e.bounced then e.life=0;f.Transparency=1;continue end
+				e.bounced=true
+			end
+			if e.chip then
+				f.CFrame=C(e.pos)*A(t*19,t*27,t*12)
+				f.Size=V(e.width,.092,e.length);f.Transparency=t^5
+			else
+				f.CFrame=CFrame.lookAt(e.pos,e.pos+e.v);f.Size=V(e.width,e.width,e.length*(1-t*.7));f.Transparency=t*t
+			end
 		else
 			f.CFrame=e.pos;f.Size=V(e.width,e.width,e.length);f.Transparency=t
 		end
@@ -73,24 +125,13 @@ light.Color=orange;light.Range=17;light.Brightness=0;light.Parent=flash
 local function flare(pos,power)
 	flash.Position=pos;light.Brightness=power
 end
--- Reuse shipped nonmusical impact sounds, with independent voices for overlap.
-local sounds={}
-for _,file in {'action_jump_land.mp3','impact_explosion_03.mp3','woodmetal2.mp3'} do
-	local bank={idx=0}
-	for i=1,5 do
-		local s=Instance.new('Sound');s.SoundId='rbxasset://sounds/'..file;s.Volume=0;s.Parent=Sound
-		bank[i]=s
-	end
-	table.insert(sounds,bank)
-end
-local function play(index,volume,pitch)
-	local bank=sounds[index]
-	bank.idx=bank.idx%5+1
-	local s=bank[bank.idx]
-	if index==3 and not s.IsLoaded then s=sounds[1][bank.idx] end
-	s.Volume=volume;s.PlaybackSpeed=pitch*rng:NextNumber(.95,1.05)
-	s.TimePosition=0;s:Play()
-end
+Audio.init(Sound)
+local play=Audio.play
+Mill.init(scene)
+task.defer(function()
+	local ok,reason=pcall(Finish.paint,scene)
+	if not ok then warn('Iron Pit | Using base materials only',reason) end
+end)
 local ready,paused,first,tracking=true,false,false,true
 local g=Combat.new()
 local yaw,lag,ko,shake,kick,fovKick,clock=0,0,0,0,0,0,0
@@ -98,13 +139,16 @@ local held={}
 local K,T=Enum.KeyCode,Enum.UserInputType
 local punch,dash=false,false
 local ventTimer=0
+local proximity=0
 local function clear()
 	table.clear(held);punch=false;dash=false
 end
 local function reset()
 	g=Combat.new();lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
 	ready=false;paused=false;clear()
-	for _,r in rigs do r.feet={} end
+	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
+	for _,pair in plumes do pair[2]:Clear() end
+	light.Brightness=0;proximity=0
 	for _,e in effects do e.life=0;e.part.Transparency=1 end
 end
 local function stop()
@@ -147,34 +191,38 @@ local function event(e)
 		local from=model.muzzle
 		local len=(to-from).Magnitude
 		if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.092,.074) end
-		flare(from,2.35);sparks(from,4,orange,8)
-		if b or e.v<219 then sparks(to,6,orange,18) end
-		play(3,.21*vol,1.32)
+		flare(from,2.35);sparks(from,4,orange,8);burst(from,dir,orange,.88);puff(from,2,.67)
+		if b or e.v<219 then sparks(to,8,orange,20);shards(to,2,dir*-1);burst(to,dir,orange,.68) end
+		play('cannon',.28*vol,.9)
 		if near then shake=math.max(shake,.14);kick+=.004 end
 	elseif k=='step' then
 		local boot=V(a.x,.34,a.z)+V(cos(a.yaw),0,sin(a.yaw))*(a.steps%2==0 and 2.2 or -2.2)
-		puff(boot,3,1.35);play(1,.59*vol,.57)
+		puff(boot,4,1.3);play('step',.46*vol,.71);play('servo',.074*vol,.86)
 		if near then shake=math.max(shake,.22) end
 	elseif k=='dash' then
-		puff(V(a.x,1,a.z),11,2.2);play(2,.35*vol,1.35)
+		puff(V(a.x,1,a.z),11,2.2);play('air',.52*vol,.77);play('servo',.39*vol,.65);sparks(V(a.x,.47,a.z),18,orange,17)
 		if near then fovKick=8;shake=.39 end
 	elseif k=='wind' then
-		play(3,.37*vol,.68)
+		play('servo',.42*vol,.87);play('air',.24*vol,1.31)
 	elseif k=='ram' then
 		if b then
-			local contact=V(b.x,7.9,b.z)-dir*3.2
-			sparks(contact,37,orange,36);flare(contact,6);puff(contact,5,1.26)
-			play(2,.68*vol,.85);play(3,.95*vol,.76)
+			local contact=(V(b.x,7.9,b.z)-dir*3.2):Lerp(model.fist,.31)
+			sparks(contact,42,orange,36);flare(contact,6.4);puff(contact,8,1.88)
+			burst(contact,dir,orange,3.3);shards(contact,13,dir*-1)
+			puff(V(b.x,.36,b.z),7,1.78)
+			play('hammer',.79*vol,.82);play('shell',.6*vol,.63)
 			shake=1.38;kick=near and -.037 or .078;fovKick=-3
-		else play(1,.37*vol,.78) end
+		else play('air',.39*vol,.84) end
 	elseif k=='hit' or k=='block' or k=='parry' then
 		ui:feedback(e)
 		if not near then shake=math.max(shake,.3) end
-		if k~='hit' then sparks(V(b.x,8,b.z)-dir*4,12,blue,22);play(3,.48,1.7) end
-	elseif k=='hot' then puff(pos,10,1.36)
+		if k~='hit' then local posBlock=V(b.x,8,b.z)-dir*4
+			sparks(posBlock,20,blue,22);burst(posBlock,dir,blue,2)
+			play('ring',k=='parry' and .74 or .34,k=='parry' and 1.44 or 1.09) end
+	elseif k=='hot' then puff(pos,10,1.36);play('air',.68*vol,.66)
 	elseif k=='ko' then
 		sparks(pos,65,orange,40);puff(pos,12,3);flare(pos,9)
-		shake=1.8;play(2,.9,.62)
+		shards(pos,25,dir);burst(pos,dir,white,5.2);shake=1.8;play('crash',.92,.89)
 	end
 end
 local occluded={}
@@ -182,7 +230,6 @@ for _,model in scene:WaitForChild('Cover'):GetChildren() do
 	local pivot=model:WaitForChild('Mold').Position
 	table.insert(occluded,{x=pivot.X,z=pivot.Z,parts=model:GetChildren(),fade=false})
 end
-local proximity=0
 local function camera(dt,d)
 	local a=g.a
 	local cam=workspace.CurrentCamera
@@ -196,16 +243,24 @@ local function camera(dt,d)
 	local bounce=math.abs(cos(a.walk*math.pi/6.4))*step
 	local blend=clamp((34-d)/22,0,1)
 	proximity+=(blend*blend*(3-2*blend)-proximity)*(1-math.exp(-dt*13))
-	local eye=first and V(0,9.52-.16*bounce,-2.48) or V(8.5+7.5*proximity,15.6+6.4*proximity-.22*bounce,24-11*proximity)
+	local eye=first and V(0,9.69-.16*bounce,-2.01) or V(8.8+8.2*proximity,15.3+6.5*proximity-.22*bounce,23.6-11.2*proximity)
 	local target=V(0,7.7,-math.max(10.4,d))
 	local at=face:PointToWorldSpace(eye)
 	local focus=face:PointToWorldSpace(target)
+	-- Keep the camera in front of the two casting mouths and the valve banks.
+	if not first then
+		local dx,dz=at.X-a.x,at.Z-a.z
+		local fraction=math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
+		if fraction<1 then
+			at=V(a.x+dx*fraction,at.Y+8*(1-fraction),a.z+dz*fraction)
+		end
+	end
 	-- Hide only scenery behind the pilot that crosses the chase camera ray.
 	local _,block=Combat.trace(a.x,a.z,at.X-a.x,at.Z-a.z,3.8)
 	for _,r in occluded do
 		local fade=not first and block~=nil and block.x==r.x and block.z==r.z
 		if fade~=r.fade then
-			for _,p in r.parts do p.LocalTransparencyModifier=fade and .89 or 0 end
+			for _,p in r.parts do fadePart(p,fade and .89 or 0) end
 			r.fade=fade
 		end
 	end
@@ -219,6 +274,7 @@ Run:BindToRenderStep('IronPitPilot',Enum.RenderPriority.Camera.Value+5,function(
 	dt=math.min(dt,.1)
 	if paused then dt=0 end
 	clock+=dt
+	Mill.step(clock);Audio.mix(g.a.z,first,paused)
 	if not paused and not ready and not g.result then
 		if not tracking then
 			yaw=Combat.wrap(yaw+Input:GetMouseDelta().X*.0036+(key(K.Right)-key(K.Left))*dt*2.32)
@@ -238,7 +294,7 @@ Run:BindToRenderStep('IronPitPilot',Enum.RenderPriority.Camera.Value+5,function(
 		end
 	end
 	if g.result then ko+=dt end
-	rigs[1]:draw(g.a,dt,ko);rigs[2]:draw(g.b,dt,ko)
+	rigs[1]:draw(g.a,dt,ko,ready);rigs[2]:draw(g.b,dt,ko,ready)
 	light.Brightness*=math.exp(-dt*24)
 	ventTimer-=dt
 	if ventTimer<=0 then

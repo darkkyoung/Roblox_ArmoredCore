@@ -22,7 +22,13 @@ function Rig.new(model,enemy)
 	return self
 end
 function Rig:cockpit(on)
-	for _,p in self.hidden do p.LocalTransparencyModifier=on and 1 or 0 end
+	for _,p in self.hidden do
+		p.LocalTransparencyModifier=on and 1 or 0
+		for _,d in p:GetChildren() do
+			if d.Name=='Patina' then d.LocalTransparencyModifier=on and 1 or 0 end
+			if d:IsA('SurfaceGui') then d.Enabled=not on end
+		end
+	end
 end
 function Rig:pose(name,frame)
 	for idx,offset in self.groups[name] do self.frames[idx]=frame*offset end
@@ -30,7 +36,12 @@ end
 local function segment(top,bottom,frame)
 	return CFrame.lookAt(top,bottom,frame.LookVector)*A(math.pi/2,0,0)
 end
-function Rig:draw(m,delta,ko)
+function Rig:draw(m,delta,ko,staging)
+	-- Settled machines do not re-submit hundreds of transforms in pause / staging.
+	if (delta==0 or staging) and self.rendered then return end
+	if m.hp<=0 and ko>1.35 and self.settled then return end
+	self.settled=m.hp<=0 and ko>1.35
+	self.rendered=true
 	local root=C(m.x,0,m.z)*A(0,-m.yaw,0)
 	local v=V(m.vx,0,m.vz)
 	local speed=math.min(1,v.Magnitude/20)
@@ -38,14 +49,17 @@ function Rig:draw(m,delta,ko)
 	local recoil=clamp(m.flash/.066,0,1)
 	local p=m.punch
 	local wind=p>.38 and clamp((m.charge+.38-p)/(.74*m.charge),0,1)*clamp((p-.38)/.085,0,1) or 0
-	local slam=p>0 and clamp((.465-p)/.085,0,1)*clamp(p/.29,0,1) or 0
-	local guard=m.guard and 1 or 0
+	local extension=clamp((.465-p)/.085,0,1)
+	local slam=p>0 and extension*extension*clamp(p/.29,0,1) or 0
+	self.guard=(self.guard or 0)+((m.guard and 1 or 0)-(self.guard or 0))*(1-math.exp(-delta*24))
+	local guard=self.guard
 	local hit=clamp(m.hurt/.29,0,1)
 	local dead=m.hp<=0 and clamp(ko*1.6,0,1) or 0
-	local down=.34*speed*math.abs(cos(phase))+.42*wind+.72*guard+.53*hit+dead*3.6
+	local down=.41*speed*math.abs(cos(phase))^3+.42*wind+.72*guard+.53*hit+dead*3.6
 	local lean=root:VectorToObjectSpace(v)
+	local twist=sin(phase)*speed*.061
 	local torso=root*C(.23*sin(phase)*speed,8.7-down,.62*hit+.43*wind-.76*slam)
-		*A(.005*lean.Z+.23*hit-.18*slam-.74*dead,.29*slam-.24*wind,-.005*lean.X+.08*hit+.22*dead)
+		*A(.005*lean.Z+.23*hit-.18*slam-.74*dead,.29*slam-.24*wind+twist,-.005*lean.X+.08*hit+.22*dead+twist*.68)
 	self:pose('Hull',torso)
 	self:pose('Head',torso*C(0,2.8,-.22)*A(.05*recoil-.39*dead,-.25*slam+.22*wind,0))
 	for _,side in {-1,1} do

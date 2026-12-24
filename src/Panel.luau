@@ -38,6 +38,12 @@ function Panel.new(player)
 	end
 	local cab=box(ui,'Cab',0,0,1,1,dark,1,1)
 	cab.Size=UDim2.fromScale(1,1)
+	local function bolt(parent,x,y)
+		local b=box(parent,'Socket',0,0,12,12,dark,0,5)
+		b.AnchorPoint=Vector2.new(.5,.5);b.Position=UDim2.fromScale(x,y)
+		box(b,'Cap',2,2,8,8,steel,0,6,45)
+		box(b,'Slot',3,5,6,2,dark,0,7,-24)
+	end
 	local function rail(x,y,w,h,a)
 		local f=box(cab,'RollCage',0,0,1,1,dark,0,2,a)
 		f.AnchorPoint=Vector2.new(.5,.5);f.Position=UDim2.fromScale(x,y);f.Size=UDim2.fromScale(w,h)
@@ -45,6 +51,13 @@ function Panel.new(player)
 		trim.Size=UDim2.fromScale(.76,.77);trim.Position=UDim2.fromScale(.12,.115)
 		local inset=box(trim,'Rubber',0,0,1,1,back,0,4)
 		inset.Size=UDim2.fromScale(.94,.91);inset.Position=UDim2.fromScale(.03,.045)
+		for i=1,10 do
+			local t=(i-.5)/10
+			if w>h then bolt(f,t,.5) else bolt(f,.5,t) end
+		end
+		local rim=box(f,'Rust',0,0,1,1,color('A55A26'),.18,4)
+		rim.Size=UDim2.fromScale(w>h and .92 or .058,w>h and .068 or .9)
+		rim.Position=UDim2.fromScale(.045,.065)
 	end
 	for _,s in {-1,1} do
 		rail(.5+.487*s,.5,.058,1.62,-s*7)
@@ -54,6 +67,11 @@ function Panel.new(player)
 	rail(.5,.014,1.1,.064,0);rail(.5,.981,1.1,.092,0)
 	local deck=dock('Console',.5,1,.5,1,394,65,true)
 	for i=-3,3 do box(deck,'Hazard',189+i*25,10,13,16,orange,.13,6,28) end
+	for _,side in {-1,1} do
+		for i=0,3 do box(deck,'Louver',192+side*142+i*7,9,4,21,steel,.24,6,9) end
+	end
+	local lamp=dock('RoofLight',.5,0,.5,0,172,23,true)
+	for i=0,4 do box(lamp,'Lamp',13+i*30,4,26,9,orange,.06,6) end
 	local function meter(parent,name,y,w,tint)
 		local b=box(parent,name,16,y,w,10,steel,.36,6)
 		local fill=box(b,'Level',0,0,w,10,tint,0,7)
@@ -121,7 +139,7 @@ function Panel.new(player)
 			for _,v in scales do v.Scale=sc end
 		end
 		local a,b=g.a,g.b
-		cab.Visible=first;deck.Visible=first
+		cab.Visible=first;deck.Visible=first;lamp.Visible=first
 		hp(a.hp*.001);enemyHp(b.hp*.001);heat(a.heat*.01);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
 		speed.Text=string.format('%.0f ST/s    •    %s',math.sqrt(a.vx*a.vx+a.vz*a.vz),a.guard and 'GUARD' or a.punchCD>0 and string.format('RAM  %.1fs',a.punchCD) or 'RAM  READY')
