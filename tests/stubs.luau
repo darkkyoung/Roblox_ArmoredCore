@@ -1,0 +1,49 @@
+-- Interface doubles for Luau CLI. No rendering, physics or CFrame orientation math.
+local noop=function() end
+local list={}
+local mt={}
+local vec={}
+local function v(x,y,z) return setmetatable({X=x,Y=y,Z=z},vec) end
+vec.__index=function(a,k)
+ if k=='Magnitude' then return math.sqrt(a.X*a.X+a.Y*a.Y+a.Z*a.Z) end
+ if k=='Unit' then return a*(1/a.Magnitude) end
+ if k=='Lerp' then return function(a,b,t) return a+(b-a)*t end end
+ if k=='Cross' then return function(a,b)return v(a.Y*b.Z-a.Z*b.Y,a.Z*b.X-a.X*b.Z,a.X*b.Y-a.Y*b.X) end end
+ error(k)
+end
+vec.__add=function(a,b)return v(a.X+b.X,a.Y+b.Y,a.Z+b.Z)end
+vec.__sub=function(a,b)return v(a.X-b.X,a.Y-b.Y,a.Z-b.Z)end
+vec.__unm=function(a)return v(-a.X,-a.Y,-a.Z)end
+vec.__mul=function(a,k)return v(a.X*k,a.Y*k,a.Z*k)end
+local Vector3={new=v}
+local function cf(x,y,z)
+ local p=type(x)=='table' and x or v(x or 0,y or 0,z or 0)
+ assert(p.X==p.X and p.Y==p.Y and p.Z==p.Z)
+ return setmetatable({Position=p,RightVector=v(1,0,0),LookVector=v(0,0,-1)},mt)
+end
+mt.__mul=function(a,b) return cf(a.Position+b.Position) end
+mt.__index=function(a,k)
+ if k=='Rotation' then return cf() end
+ if k=='ToObjectSpace' then return function(a,b)return cf(b.Position-a.Position)end end
+ if k=='VectorToObjectSpace' then return function(a,b)return b end end
+ if k=='PointToWorldSpace' then return function(a,b)return a.Position+b end end
+ error(k)
+end
+local CFrame={new=cf,Angles=function()return cf() end,lookAt=cf}
+local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(t,k) t[k]=setmetatable({},{__index=function(_,a)return a end});return t[k] end})
+local Instance={new=function(n)return {ClassName=n,Play=noop}end}
+local Random={new=function()return {NextNumber=function(_,a,b)return a or .5 end}end}
+local Color3={fromRGB=noop,fromHex=noop}
+local UDim2={fromOffset=noop,fromScale=noop}
+local Vector2={new=noop}
+local function obj(name,children)
+ return {Name=name,GetChildren=function()return children end,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
+end
+local function signal()return {Connect=function(self,f)self.fn=f end}end
+local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=noop,GetMouseDelta=function()return {X=0}end}
+local run={BindToRenderStep=function(_,_,_,f)list.frame=f end}
+local workspace=obj('workspace',{})
+workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
+workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>90) end
+local services={Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
+local game={GetService=function(_,k)return services[k] end,IsLoaded=function()return true end}

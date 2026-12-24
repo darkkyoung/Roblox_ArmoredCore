@@ -1,0 +1,15 @@
+{
+ "name":"IronPit",
+ "tree":{
+  "$className":"DataModel",
+  "Workspace":{"$className":"Workspace","$properties":{"StreamingEnabled":false},"Foundry":{"$path":"build/Foundry.rbxmx"}},
+  "Lighting":{"$className":"Lighting","$properties":{"ClockTime":14.5,"Brightness":2.1,"GlobalShadows":true,"Ambient":[0.38,0.38,0.4],"OutdoorAmbient":[0.49,0.52,0.56],"EnvironmentDiffuseScale":0.48,"EnvironmentSpecularScale":0.65,"ExposureCompensation":0.05},
+   "Air":{"$className":"Atmosphere","$properties":{"Density":0.21,"Offset":0.19,"Color":[0.84,0.86,0.9],"Decay":[0.55,0.48,0.42],"Haze":1.25}},
+   "HotMetal":{"$className":"BloomEffect","$properties":{"Threshold":1.65,"Intensity":0.19,"Size":19}},
+   "Grade":{"$className":"ColorCorrectionEffect","$properties":{"Contrast":0.08,"Saturation":-0.06}}
+  },
+  "ReplicatedStorage":{"$className":"ReplicatedStorage","Combat":{"$path":"src/Combat.luau"},"Rig":{"$path":"src/Rig.luau"},"Panel":{"$path":"src/Panel.luau"}},
+  "ServerScriptService":{"$className":"ServerScriptService","Solo":{"$path":"src/Solo.server.luau"}},
+  "StarterPlayer":{"$className":"StarterPlayer","StarterPlayerScripts":{"$className":"StarterPlayerScripts","Pilot":{"$path":"src/Pilot.client.luau"}}}
+ }
+}
