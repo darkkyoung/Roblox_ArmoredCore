@@ -37,14 +37,14 @@ local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=noop}
 local Vector2={new=noop}
 local function obj(name,children)
- return {Name=name,GetChildren=function()return children end,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
+ return {Name=name,GetChildren=function()local t={} for _,p in children do if not p.removed then table.insert(t,p) end end return t end,raw=children,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
 end
 local function signal()return {Connect=function(self,f)self.fn=f end}end
 local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=noop,GetMouseDelta=function()return {X=0}end}
 local run={BindToRenderStep=function(_,_,_,f)list.frame=f end}
 local workspace=obj('workspace',{})
 workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
-workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>90) end
+workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>=18) end
 local services={Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
 local game={GetService=function(_,k)return services[k] end,IsLoaded=function()return true end}
 local NumberRange={new=noop}

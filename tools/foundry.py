@@ -474,7 +474,24 @@ def rig(name,s,base,trim):
             b('Talon',(a*1.64,0,-3.01),(.93,2.01,2.77),steel,(0,-a*14,0))
             bevel((a*1.34,0,-4.55),(1.99,1.41,1.96),(0,0,-90*a),light)
             b('ShieldRim',(1.88,.23+a*2.7,.28),(.86,.38,5.18),steel,(0,-22,0))
-rig('Foundry07',1,'CE6124','FFF195')
+# Offline representation of the same D07, also visible before Play and on memory-limited clients.
+def brawler():
+    import json
+    model=group(world,'Foundry07')
+    pivots=dict(Hull=(0,8.7,0),Head=(0,11.5,-.22),Gun=(-4.12,6.72,0),Rotor=(-4.12,6.72,-3.17),Drive=(4.12,6.72,0),Ram=(4.12,6.72,-5))
+    for tag,a in [('L',-1),('R',1)]:
+        pivots.update({'Thigh'+tag:(a*1.87,6.24,0),'Shin'+tag:(a*2.05,3.6,-1),'Boot'+tag:(a*2.22,1,0),'Arm'+tag:(a*4.12,9.23,0)})
+    for name,parts in json.loads(Path('build/proxy.json').read_text()).items():
+        limb=group(model,name)
+        x,y,z=pivots[name];z+=48
+        joint=part(limb,'Joint',(x,y,z),(.2,.2,.2))
+        put(joint.find('Properties'),'float','Transparency',1)
+        for color,(a,b,c),size,m,cylinder,lit in parts:
+            label='Sensor' if lit else ('Plate' if color=='E96A1D' else 'Structure')
+            if lit and name=='Head':c-=.025
+            piece=part(limb,label,(x+a,y+b,z+c),size,color,glow if lit else metal,shape=2 if cylinder else 1)
+            for field,value in zip(list(piece.find('Properties/CoordinateFrame'))[3:],m):field.text=str(round(value,7))
+brawler()
 rig('Breaker12',-1,'9A3328','FF4D23')
 Path('build').mkdir(exist_ok=True)
 ET.ElementTree(doc).write('build/Foundry.rbxmx',encoding='utf-8')

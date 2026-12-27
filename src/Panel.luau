@@ -26,7 +26,7 @@ end
 local center,right=Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
 function Panel.new(player)
 	local ui=Instance.new('ScreenGui')
-	ui.Name='IronPit';ui.IgnoreGuiInset=true;ui.ResetOnSpawn=false;ui.DisplayOrder=7
+	ui.Name='Mechfight';ui.IgnoreGuiInset=true;ui.ResetOnSpawn=false;ui.DisplayOrder=7
 	ui.ZIndexBehavior=Enum.ZIndexBehavior.Global
 	ui.Parent=player:WaitForChild('PlayerGui')
 	local scales={}
@@ -109,15 +109,17 @@ function Panel.new(player)
 		table.insert(cross,box(scope,'Confirm',49+math.cos(a)*11,45+math.sin(a)*11,2.5,10,orange,0,9,math.deg(a)-90))
 	end
 	local range=txt(scope,'Range',-60,77,220,18,'',13,ink,center)
+	local weapon=txt(scope,'Weapon',-90,98,280,20,'',14,ink,center)
 	local alert=txt(scope,'Warning',-148,-34,396,25,'',18,orange,center)
 	local hit=txt(scope,'Damage',81,20,180,22,'',17,orange)
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
-	txt(help,'Keys',0,0,520,39,'LMB 기관포    RMB 펀치    F 가드    Shift 돌진    V 시점    Q 추적',14,ink,center)
+	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 추적',14,ink,center)
 	local card=dock('Round',.5,.755,.5,.5,536,126,true)
 	box(card,'Rule',0,0,536,3,orange)
 	local title=txt(card,'Title',0,9,536,36,'',26,ink,center)
 	local note=txt(card,'Detail',0,47,536,24,'',15,dim,center)
 	local start=txt(card,'Action',0,80,536,30,'',19,orange,center)
+	local detail=txt(card,'Skin',0,105,536,18,'',11,dim,center)
 	local flash={}
 	for _,i in {0,1} do
 		local f=box(ui,'Damage',0,0,1,1,red,1,1)
@@ -131,7 +133,7 @@ function Panel.new(player)
 			hold=.37
 		end
 	end
-	function self:update(g,d,first,lock,ready,paused,dt,aim,time)
+	function self:update(g,d,first,lock,ready,paused,dt,aim,time,melee,changeTime,detailed)
 		local size=workspace.CurrentCamera.ViewportSize
 		if size~=lastSize then
 			lastSize=size
@@ -147,15 +149,20 @@ function Panel.new(player)
 		boostTxt.Text=string.format('THRUST   %d%%    %s',a.energy,a.boostCD>0 and string.format('%.1fs',a.boostCD) or '')
 		mode.Text=(first and 'COCKPIT' or 'CHASE')..(lock and '    /    TRACK' or '    /    MANUAL')
 		range.Text=string.format('%.0f ST',d)
+		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
+		weapon.Text=(melee and '유압 펀치' or '기관포')..'   [F]'
+		weapon.TextColor3=melee and orange or ink
+		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
+		detail.Text='D07   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
-		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  F 가드' or (a.guard and '방어 중' or '')))
+		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  우클릭 가드' or (a.guard and '방어 중' or '')))
 		card.Visible=ready or paused or g.result~=nil
 		scope.Visible=not card.Visible
 		if ready then
-			title.Text='IRON PIT    /    제철소 04'
+			title.Text='MECHFIGHT   /   IRON PIT'
 			note.Text='WASD 이동   •   마우스 좌우 조준   •   Q 자동 추적   •   V 시점'
 			start.Text='[ SPACE ]   전투 시작'
 		elseif g.result then

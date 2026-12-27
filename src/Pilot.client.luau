@@ -13,6 +13,8 @@ local Audio=require(RS:WaitForChild('Audio'))
 local Mill=require(RS:WaitForChild('Atmosphere'))
 local scene=workspace:WaitForChild('Foundry')
 if not game:IsLoaded() then game.Loaded:Wait() end
+local shell=scene:WaitForChild('Foundry07')
+local detailed=require(RS:WaitForChild('Brawler')).install(shell)
 local rigs={Rig.new(scene:WaitForChild('Foundry07'),false),Rig.new(scene:WaitForChild('Breaker12'),true)}
 local ui=Panel.new(Players.LocalPlayer)
 pcall(function() Starter:SetCoreGuiEnabled(Enum.CoreGuiType.All,false) end)
@@ -130,7 +132,7 @@ local play=Audio.play
 Mill.init(scene)
 task.defer(function()
 	local ok,reason=pcall(Finish.paint,scene)
-	if not ok then warn('Iron Pit | Using base materials only',reason) end
+	if not ok then warn('MECHFIGHT | Using base materials only',reason) end
 end)
 local ready,paused,first,tracking=true,false,false,true
 local g=Combat.new()
@@ -138,6 +140,8 @@ local yaw,lag,ko,shake,kick,fovKick,clock=0,0,0,0,0,0,0
 local held={}
 local K,T=Enum.KeyCode,Enum.UserInputType
 local punch,dash=false,false
+local melee=false
+local changeTime=-1
 local ventTimer=0
 local proximity=0
 local function clear()
@@ -145,7 +149,7 @@ local function clear()
 end
 local function reset()
 	g=Combat.new();lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
-	ready=false;paused=false;clear()
+	ready=false;paused=false;melee=false;changeTime=-1;clear()
 	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
 	light.Brightness=0;proximity=0
@@ -167,15 +171,24 @@ Input.InputBegan:Connect(function(input,used)
 	elseif key==K.R and (paused or g.result) then reset()
 	elseif key==K.P and not ready and not g.result then paused=not paused;clear()
 	elseif not paused and not ready and not g.result then
-		if input.UserInputType==T.MouseButton1 then held.fire=true
-		elseif input.UserInputType==T.MouseButton2 then punch=true
+		if input.UserInputType==T.MouseButton1 then
+			if not held.guard then
+				if melee then punch=true else held.fire=true;held.tap=true end
+			end
+		elseif input.UserInputType==T.MouseButton2 then
+			held.guard=true;held.tap=false;punch=false;g.a.queued=0
+		elseif key==K.F then
+			melee=not melee;changeTime=g.time
+			held.fire=false;held.tap=false;punch=false;g.a.queued=0
+			play('servo',.22,melee and .76 or 1.24)
 		elseif key==K.LeftShift or key==K.RightShift then dash=true
 		elseif key~=K.Unknown then held[key]=true end
 	end
 end)
 Input.InputEnded:Connect(function(input)
 	held[input.KeyCode]=nil
-	if input.UserInputType==T.MouseButton1 then held.fire=false end
+	if input.UserInputType==T.MouseButton1 then held.fire=false
+	elseif input.UserInputType==T.MouseButton2 then held.guard=false end
 end)
 local function key(k) return held[k] and 1 or 0 end
 local function event(e)
@@ -270,7 +283,7 @@ local function camera(dt,d)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
 	shake*=math.exp(-dt*10);kick*=math.exp(-dt*15);fovKick*=math.exp(-dt*8)
 end
-Run:BindToRenderStep('IronPitPilot',Enum.RenderPriority.Camera.Value+5,function(dt)
+Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,function(dt)
 	dt=math.min(dt,.1)
 	if paused then dt=0 end
 	clock+=dt
@@ -280,17 +293,18 @@ Run:BindToRenderStep('IronPitPilot',Enum.RenderPriority.Camera.Value+5,function(
 			yaw=Combat.wrap(yaw+Input:GetMouseDelta().X*.0036+(key(K.Right)-key(K.Left))*dt*2.32)
 		end
 		lag+=dt
-		local u={x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),fire=held.fire,guard=held[K.F]}
+		local u={x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),guard=held.guard}
 		while lag>=Combat.dt do
 			lag-=Combat.dt
 			if tracking then
 				local _,delta=Combat.relative(g.a,g.b)
 				yaw=Combat.wrap(g.a.yaw+clamp(delta,-Combat.dt*3.85,Combat.dt*3.85))
 			end
+			u.fire=not melee and (held.fire or held.tap) and not held.guard
 			u.yaw=yaw;u.punch=punch;u.dash=dash
 			local canConsume=g.stop<=0
 			Combat.step(g,u)
-			if canConsume then punch=false;dash=false end
+			if canConsume then held.tap=false;punch=false;dash=false end
 		end
 	end
 	if g.result then ko+=dt end
@@ -311,5 +325,6 @@ Run:BindToRenderStep('IronPitPilot',Enum.RenderPriority.Camera.Value+5,function(
 	local d,angle=Combat.relative(g.a,g.b)
 	camera(dt,d)
 	local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
-	ui:update(g,d,first,tracking,ready,paused,dt,clearShot,g.time)
+	if melee then clearShot=d<=16.4 and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
+	ui:update(g,d,first,tracking,ready,paused,dt,clearShot,g.time,melee,changeTime,detailed)
 end)

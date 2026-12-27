@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/IronPit-v0.2.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.3.rbxl").read_bytes()
 assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
 classes,instances=unpack_from('<II',place,16)
 library=ct.CDLL(ctypes.util.find_library('lz4'))
@@ -50,7 +50,9 @@ while i<len(place):
         assert buf==b'</roblox>' and i==len(place)
 assert chunks[b'PRNT']==chunks[b'END\0']==1
 assert classes==len(classcounts) and sum(v for k,v in classcounts.values())==instances
-assert sorted(sources)==sorted(f.read_bytes() for f in Path('src').glob('*.luau'))
+import json
+assets=list(json.loads(Path('build/proxy.json').read_text()))+['Enamel']
+assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
 assert len(xml.findall('.//Item'))==instances
 def children(el):

@@ -1,5 +1,5 @@
 {
-  "name": "IronPit",
+  "name": "MECHFIGHT",
   "tree": {
     "$className": "DataModel",
     "Workspace": {
@@ -97,6 +97,54 @@
       },
       "Atmosphere": {
         "$path": "src/Atmosphere.luau"
+      },
+      "Brawler": {
+        "$path": "src/Brawler.luau",
+        "Hull": {
+          "$path": "build/Hull.luau"
+        },
+        "Head": {
+          "$path": "build/Head.luau"
+        },
+        "ArmL": {
+          "$path": "build/ArmL.luau"
+        },
+        "ThighL": {
+          "$path": "build/ThighL.luau"
+        },
+        "ShinL": {
+          "$path": "build/ShinL.luau"
+        },
+        "BootL": {
+          "$path": "build/BootL.luau"
+        },
+        "ArmR": {
+          "$path": "build/ArmR.luau"
+        },
+        "ThighR": {
+          "$path": "build/ThighR.luau"
+        },
+        "ShinR": {
+          "$path": "build/ShinR.luau"
+        },
+        "BootR": {
+          "$path": "build/BootR.luau"
+        },
+        "Gun": {
+          "$path": "build/Gun.luau"
+        },
+        "Rotor": {
+          "$path": "build/Rotor.luau"
+        },
+        "Drive": {
+          "$path": "build/Drive.luau"
+        },
+        "Ram": {
+          "$path": "build/Ram.luau"
+        },
+        "Enamel": {
+          "$path": "build/Enamel.luau"
+        }
       }
     },
     "ServerScriptService": {
