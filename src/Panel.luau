@@ -114,12 +114,12 @@ function Panel.new(player)
 	local hit=txt(scope,'Damage',81,20,180,22,'',17,orange)
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
 	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 추적',14,ink,center)
-	local card=dock('Round',.5,.755,.5,.5,536,126,true)
+	local card=dock('Round',.5,.755,.5,.5,536,139,true)
 	box(card,'Rule',0,0,536,3,orange)
 	local title=txt(card,'Title',0,9,536,36,'',26,ink,center)
 	local note=txt(card,'Detail',0,47,536,24,'',15,dim,center)
 	local start=txt(card,'Action',0,80,536,30,'',19,orange,center)
-	local detail=txt(card,'Skin',0,105,536,18,'',11,dim,center)
+	local detail=txt(card,'Skin',0,110,536,23,'',15,ink,center)
 	local flash={}
 	for _,i in {0,1} do
 		local f=box(ui,'Damage',0,0,1,1,red,1,1)
@@ -153,7 +153,8 @@ function Panel.new(player)
 		weapon.Text=(melee and '유압 펀치' or '기관포')..'   [F]'
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
-		detail.Text='D07   /   '..(detailed or 'BASIC')
+		detail.TextColor3=detailed=='MESH + PBR' and ice or orange
+		detail.Text='v0.3.1    •    D07   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end

@@ -1,27 +1,65 @@
--- CPU checks for the embedded asset. Exercise the production decoder, including failed allocation.
+-- CPU-only allocation and material checks. The baseline is allowed 8 live
+-- flexible meshes, the patch just one. No GPU, no increasing the cap on failure.
 local script={WaitForChild=function(_,n)return n end}
-local triangles,objects,texture=0,0,nil
+local triangles,objects,active,peak,baked,locked,discarded=0,0,0,0,0,0,0
+local images={}
 local Content={fromObject=function(o)return o end}
 local function warn(...)print(...)end
 local api={}
 services.AssetService=api
+local function surface(color,rough,metal)
+ local a={ColorMapContent=color,RoughnessMapContent=rough,MetalnessMapContent=metal}
+ function a:Clone() return surface(color,rough,metal) end
+ function a:Destroy()if self.Parent then self.Parent.material=nil end end
+ function a:IsA(name)return name=='SurfaceAppearance' end
+ return setmetatable(a,{__newindex=function(t,k,v)
+  if k=='Parent' then v.material=t end
+  rawset(t,k,v)
+ end})
+end
+local function part(material)
+ local p={material=material}
+ function p:IsA(name)return name=='MeshPart' end
+ function p:Clone()return part(self.material:Clone())end
+ function p:Destroy()discarded+=1 end
+ function p:GetChildren()return {self.material}end
+ function p:FindFirstChildOfClass(name)assert(name=='SurfaceAppearance');return self.material end
+ return setmetatable(p,{__newindex=function(t,k,v)
+  if k=='Parent' then table.insert(v.raw,t) end
+  rawset(t,k,v)
+ end})
+end
+function workspace:FindFirstChild()return nil end
+function services.ReplicatedStorage:FindFirstChild(name)
+ assert(name=='D07_Studio')
+ if mode~='import' and mode~='invalid' then return nil end
+ return {FindFirstChild=function(_,key,recursive)
+  assert(recursive and key:sub(1,4)=='D07_')
+  if mode=='invalid' and key=='D07_Gun' then return nil end
+  local map={SourceType='Uri'}
+  return part(surface(map,map,map))
+ end}
+end
 function api:CreateEditableImage(opts)
- return {WritePixelsBuffer=function(_,start,size,data)
+ return {SourceType='Object',WritePixelsBuffer=function(self,start,size,data)
   assert(buffer.len(data)==512*256*4)
   assert(buffer.readu8(data,3)==255)
-  texture=data
+  self.data=data
+  table.insert(images,self)
  end}
 end
 function api:CreateSurfaceAppearanceAsync(maps)
- assert(maps.ColorMap and maps.MetalnessMap and maps.RoughnessMap)
- if failPbr then error('PBR unavailable') end
- return {Clone=function()return {}end}
+ assert(maps.ColorMap==images[1] and maps.MetalnessMap==images[3] and maps.RoughnessMap==images[2])
+ if mode=='paint' then error('PBR unavailable') end
+ return surface(maps.ColorMap,maps.RoughnessMap,maps.MetalnessMap)
 end
 function api:CreateEditableMesh()
  objects+=1
- if failSkin and objects==5 then return nil end
+ if active>=(mode=='legacy' and 8 or 1) or mode=='basic' and objects==5 then return nil end
+ active+=1;peak=math.max(peak,active)
  local vertices,face,uv={},0,0
  local mesh={}
+ function mesh:Destroy()assert(not self.dead);active-=1;self.dead=true end
  function mesh:AddVertex(v)table.insert(vertices,v);return #vertices end
  function mesh:AddTriangle(a,b,c)
   assert(vertices[a] and vertices[b] and vertices[c])
@@ -35,10 +73,19 @@ function api:CreateEditableMesh()
  mesh.RemoveUnused=noop
  return mesh
 end
-function api:CreateMeshPartAsync(mesh)
- return setmetatable({Destroy=noop,GetChildren=function()return {}end},{
-  __newindex=function(p,k,value)
-   if k=='Parent' then table.insert(value.raw,p) end
-   rawset(p,k,value)
-  end})
+function api:CreateDataModelContentAsync(mesh)
+ assert(active==1 and not mesh.dead)
+ if mode=='fixed' then error('no static conversion') end
+ baked+=1
+ return Enum.CreateContentResult.Success,{SourceType='Opaque'}
+end
+function api:CreateEditableMeshAsync(mesh,options)
+ assert(active==1 and not mesh.dead and options.FixedSize)
+ locked+=1
+ return {FixedSize=true}
+end
+function api:CreateMeshPartAsync(mesh,options)
+ assert(mode=='legacy' or mesh.SourceType=='Opaque' or mesh.FixedSize)
+ assert(options.CollisionFidelity==Enum.CollisionFidelity.Box)
+ return part()
 end

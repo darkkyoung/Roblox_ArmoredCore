@@ -18,14 +18,40 @@ for mod in xml.findall('.//Item[@class="ModuleScript"]'):
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
 s+=Path('src/Pilot.client.luau').read_text()
 s+="""
-assert((not detailed)==failSkin and texture)
-if detailed then assert(detailed==(failPbr and "MESH" or "MESH + PBR")) end
-if detailed then
- assert(objects==14 and triangles==8380 and #rigs[1].parts==18)
- print('PASS 14 segments, 8380 triangles, atlas and 4 lights')
+if mode=='legacy' then
+ assert(not detailed and peak==8 and objects==9 and discarded==8)
+ print('PASS reproduced v0.3 BASIC on ninth mutable allocation with budget of eight')
+elseif mode=='basic' then
+ assert(not detailed and objects==5 and peak==1 and active==0 and discarded==4 and #rigs[1].parts>150)
+ print('PASS no partial replacement or scratch leak on actual allocation failure')
 else
- assert(objects==5 and #rigs[1].parts>150)
- print('PASS complete native rig after simulated allocation failure')
+ assert(detailed==(mode=='paint' and 'MESH' or 'MESH + PBR'))
+ assert(#rigs[1].parts==18 and active==0)
+ if mode=='import' then
+  assert(objects==0 and #images==0)
+ else
+  assert(peak==1 and objects==14 and triangles==8380 and baked+locked==14)
+  assert(locked==(mode=='fixed' and 14 or 0))
+  assert(#images==3)
+  -- Verify each material region independently, including channel order.
+  local rough={.43,.55,.48,.27,.52,.77,.36,.58}
+  local metal={.24,.66,.82,.94,.18,.02,.05,.52}
+  for k=0,7 do
+   local i=4*(math.floor(k/4)*128*512+64*512+(k%4)*128+64)
+   assert(buffer.readu8(images[2].data,i)==math.round(rough[k+1]*255))
+   assert(buffer.readu8(images[3].data,i)==math.round(metal[k+1]*255))
+  end
+ end
+ local count=0
+ for _,p in rigs[1].parts do
+  if p.Name:sub(1,4)=='D07_' then
+   count+=1
+   assert((p.material==nil)==(mode=='paint'))
+   assert(p.Anchored and not p.CanCollide and p.Size.X>0 and p.Size.Y>0 and p.Size.Z>0)
+  end
+ end
+ assert(count==14)
+ print('PASS',mode,'peak mutable',peak,'PBR or color-only status',detailed)
 end
 local function press(k,t)input.InputBegan.fn({KeyCode=k,UserInputType=t or 'Keyboard'},false)end
 local function release(k,t)input.InputEnded.fn({KeyCode=k,UserInputType=t or 'Keyboard'}) end
@@ -57,5 +83,10 @@ g.b.z=35;playFrames(26);press('Unknown','MouseButton2');playFrames(11)
 assert(g.a.hp==1000 and g.b.stun>0)
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
 """
-for mode,flag in [('mock','false'),('basic','true'),('paint','false')]:
- Path('build/'+mode+'.luau').write_text('local failSkin,failPbr='+flag+','+str(mode=='paint').lower()+'\n'+s)
+for mode in ['mock','basic','fixed','paint','import','invalid','legacy']:
+ code=s
+ if mode=='legacy':
+  current=Path('src/Brawler.luau').read_text()
+  assert current in s
+  code=s.replace(current,Path('build/legacy-brawler.luau').read_text())
+ Path('build/'+mode+'.luau').write_text('local mode="'+mode+'"\n'+code)

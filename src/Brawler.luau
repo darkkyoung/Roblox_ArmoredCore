@@ -52,14 +52,16 @@ local function finish(api,image,idx)
 		MetalnessMap=channel({.24,.66,.82,.94,.18,.02,.05,.52},.88)
 	})
 end
-local function segment(api,limb,image)
+local function geometry(limb)
 	local b=decode(require(script:WaitForChild(limb.Name)))
-	local nv,nt=buffer.readu16(b,0),buffer.readu16(b,2)
-	assert(buffer.len(b)==28+nv*6+nt*12)
 	local function vec(i)
 		return V(buffer.readf32(b,i),buffer.readf32(b,i+4),buffer.readf32(b,i+8))
 	end
-	local mesh=assert(api:CreateEditableMesh(),'D07 mesh allocation')
+	return b,vec(4),vec(16)
+end
+local function populate(mesh,b)
+	local nv,nt=buffer.readu16(b,0),buffer.readu16(b,2)
+	assert(buffer.len(b)==28+nv*6+nt*12)
 	local ids,uvs={},{}
 	local i=28
 	for v=0,nv-1 do
@@ -82,33 +84,128 @@ local function segment(api,limb,image)
 		mesh:SetFaceNormals(face,{normal,normal,normal})
 	end
 	mesh:RemoveUnused()
-	local part=api:CreateMeshPartAsync(Content.fromObject(mesh),{CollisionFidelity=Enum.CollisionFidelity.Box})
+end
+
+-- A mutable EditableMesh reserves its full capacity regardless of the limb size.
+-- Snapshot before creating the next limb. Never link the scratch object to a part.
+local options={CollisionFidelity=Enum.CollisionFidelity.Box}
+local function snapshot(api,mesh,b,counts)
+	populate(mesh,b)
+	local source=Content.fromObject(mesh)
+	local ok,part=pcall(function()
+		local result,content=api:CreateDataModelContentAsync(source)
+		assert(result==Enum.CreateContentResult.Success and content,tostring(result))
+		return api:CreateMeshPartAsync(content,options)
+	end)
+	if ok and part then
+		counts.static+=1
+		return part
+	end
+	-- Older Studio clients can keep a compact, topology-locked copy instead.
+	if counts.fixed==0 then warn('D07 | static conversion unavailable, trying fixed size',part) end
+	local fixed=assert(api:CreateEditableMeshAsync(source,{FixedSize=true}),'fixed-size copy failed')
+	if not fixed.FixedSize then fixed:Destroy();error('unbounded copy rejected') end
+	local made,copy=pcall(function()
+		return api:CreateMeshPartAsync(Content.fromObject(fixed),options)
+	end)
+	if not made or not copy then fixed:Destroy();error(tostring(copy)) end
+	counts.fixed+=1
+	return copy
+end
+local function segment(api,b,counts)
+	local mesh=assert(api:CreateEditableMesh(),'scratch mesh allocation failed')
+	local ok,part=pcall(snapshot,api,mesh,b,counts)
+	mesh:Destroy()
+	if not ok then error(part,0) end
+	return part
+end
+local function align(part,limb,offset,size)
 	part.Name='D07_'..limb.Name
 	part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
 	part.Color=Color3.fromRGB(255,255,255)
-	part.TextureContent=Content.fromObject(image)
-	part.Size=vec(16)
-	part.CFrame=CFrame.new(limb:WaitForChild('Joint').Position+vec(4))
-	return part
+	part.Size=size
+	part.CFrame=CFrame.new(limb:WaitForChild('Joint').Position+offset)
 end
-function Brawler.install(model)
+
+local function pbrReady(sa)
+	return sa and sa.ColorMapContent.SourceType~=Enum.ContentSourceType.None
+		and sa.MetalnessMapContent.SourceType~=Enum.ContentSourceType.None
+		and sa.RoughnessMapContent.SourceType~=Enum.ContentSourceType.None
+end
+
+local function coat(api,staged,image,idx)
+	local surface=assert(finish(api,image,idx),'SurfaceAppearance unavailable')
+	assert(pbrReady(surface),'incomplete PBR channels')
+	for _,part in staged do
+		local copy=surface:Clone()
+		copy.Parent=part
+		assert(pbrReady(copy),'PBR clone lost a map')
+	end
+	surface:Destroy()
+end
+
+-- Optional static asset path: D07_Studio.gltf imported as separate MeshParts.
+-- The file has identity node rotations, so applying the rig transform exactly once is sufficient.
+local function imported(template,limbs,staged)
+	for _,limb in limbs do
+		local key='D07_'..limb.Name
+		local source=assert(template:FindFirstChild(key,true),'missing '..key)
+		assert(source:IsA('MeshPart') and pbrReady(source:FindFirstChildOfClass('SurfaceAppearance')),key..' needs PBR')
+		local part=source:Clone()
+		staged[limb]=part
+		local _,offset,size=geometry(limb)
+		align(part,limb,offset,size)
+	end
+end
+
+local function discard(staged)
+	for _,part in staged do part:Destroy() end
+	table.clear(staged)
+end
+local function prepare(model,staged)
+	local limbs=model:GetChildren()
+	assert(#limbs==14,'incomplete D07 skeleton')
+	local rs=game:GetService('ReplicatedStorage')
+	local template=rs:FindFirstChild('D07_Studio') or workspace:FindFirstChild('D07_Studio')
+	if template then
+		if template.Parent==workspace then template.Parent=rs end
+		local ok,err=pcall(imported,template,limbs,staged)
+		if ok then
+			print('MECHFIGHT 0.3.1 | D07 imported 14/14 | PBR')
+			return 'MESH + PBR'
+		end
+		discard(staged)
+		warn('D07 | template not usable, loading embedded model',err)
+	end
 	local api=game:GetService('AssetService')
+	local counts={static=0,fixed=0}
+	for _,limb in limbs do
+		local b,offset,size=geometry(limb)
+		local ok,part=pcall(segment,api,b,counts)
+		if not ok then error(limb.Name..' | '..tostring(part),0) end
+		staged[limb]=part
+		align(part,limb,offset,size)
+	end
+	local image,idx=enamel(api)
+	for _,part in staged do part.TextureContent=Content.fromObject(image) end
+	local painted,reason=pcall(coat,api,staged,image,idx)
+	if not painted then
+		warn('MECHFIGHT 0.3.1 | D07 color only',reason)
+		for _,part in staged do
+			local sa=part:FindFirstChildOfClass('SurfaceAppearance')
+			if sa then sa:Destroy() end
+		end
+	end
+	print(('MECHFIGHT 0.3.1 | D07 static=%d fixed=%d PBR=%s'):format(counts.static,counts.fixed,tostring(painted)))
+	return painted and 'MESH + PBR' or 'MESH'
+end
+
+function Brawler.install(model)
 	local staged={}
-	local style='MESH'
-	local ok,err=pcall(function()
-		local image,idx=enamel(api)
-		for _,limb in model:GetChildren() do
-			staged[limb]=segment(api,limb,image)
-		end
-		local painted,appearance=pcall(finish,api,image,idx)
-		if painted and appearance then
-			for _,part in staged do appearance:Clone().Parent=part end
-			style='MESH + PBR'
-		end
-	end)
+	local ok,style=pcall(prepare,model,staged)
 	if not ok then
-		for _,part in staged do part:Destroy() end
-		warn('MECHFIGHT | D07 native shell active',err)
+		discard(staged)
+		warn('MECHFIGHT 0.3.1 | D07 BASIC',style)
 		return false
 	end
 	for limb,part in staged do

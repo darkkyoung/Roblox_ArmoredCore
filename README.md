@@ -1,14 +1,16 @@
-# FILAMENT · MECHFIGHT v0.3
+# FILAMENT · MECHFIGHT v0.3.1
 
-[**Mechfight-v0.3.rbxl 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.3.rbxl) · [변경점과 검증](docs/v0.3.md) · [Blender 원본](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/models/D07.blend) · [GLB](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/models/D07.glb)
+[**Mechfight-v0.3.1.rbxl 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.3.1.rbxl) · [변경점과 검증](docs/v0.3.1.md) · [Blender 원본](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/models/D07.blend) · [GLB](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/models/D07.glb)
 
-PC용 1인 AI 대전. IRON PIT 제철소에서 D형 FOUNDRY 07을 조종해 BREAKER 12와 대결한다. Roblox Studio에서 RBXL을 열고 **Play (F5)** 를 누른 뒤 **Space**로 시작한다. Run에서는 조종 스크립트가 실행되지 않는다. 모델 파일을 별도로 설치할 필요가 없다.
+PC용 1인 AI 대전. IRON PIT 제철소에서 D형 FOUNDRY 07을 조종해 BREAKER 12와 대결한다. Roblox Studio에서 RBXL을 열고 **Play (F5)** 를 누른 뒤 **Space**로 시작한다. Run에서는 조종 스크립트가 실행되지 않는다. 기본 실행에는 RBXL 한 개만 필요하다.
 
 | 앞면 | 뒷면 |
 |---|---|
 | ![D07 front](docs/D07.jpg) | ![D07 rear](docs/D07-back.jpg) |
 
 Blender에서 실제 모델을 렌더링한 모습. Studio 조명과 자세에는 차이가 있다. 편집 화면에는 기본 부품으로 조립한 D형이 보인다. Play 후 시작 카드 하단에서 MESH + PBR, MESH, BASIC 중 적용된 표시를 확인한다.
+
+**v0.3.1**은 편집 가능한 메시를 한 번에 한 부위만 유지한다. 시작 화면에서 **D07 / MESH + PBR**이 표시되면 14개 부위에 재질 맵이 연결된 상태다. MESH 또는 BASIC이 계속 표시되면 [정적 모델 가져오기와 진단 안내](docs/v0.3.1.md)를 참고한다.
 
 | 입력 | 동작 |
 |---|---|
@@ -29,4 +31,4 @@ Blender 4.3.2, Python 3, liblz4, Luau CLI 0.751, Rojo 7.7.1로 검증했다. 저
 bash tools/build.sh
 ```
 
-[이전 v0.2](dist/IronPit-v0.2.rbxl) · [v0.1](dist/IronPit-v0.1.rbxl) · [초기 기획](docs/concept.md) · [초기 컨셉](docs/concept-art/)
+[이전 v0.3](dist/Mechfight-v0.3.rbxl) · [v0.2](dist/IronPit-v0.2.rbxl) · [v0.1](dist/IronPit-v0.1.rbxl) · [초기 기획](docs/concept.md) · [초기 컨셉](docs/concept-art/)
