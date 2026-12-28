@@ -7,9 +7,9 @@ local Content={fromObject=function(o)return o end}
 local function warn(...)print(...)end
 local api={}
 services.AssetService=api
-local function surface(color,rough,metal)
- local a={ColorMapContent=color,RoughnessMapContent=rough,MetalnessMapContent=metal}
- function a:Clone() return surface(color,rough,metal) end
+local function surface(color,rough,metal,normal)
+ local a={NormalMapContent=normal or {SourceType="None"},ColorMapContent=color,RoughnessMapContent=rough,MetalnessMapContent=metal}
+ function a:Clone() return surface(color,rough,metal,normal) end
  function a:Destroy()if self.Parent then self.Parent.material=nil end end
  function a:IsA(name)return name=='SurfaceAppearance' end
  return setmetatable(a,{__newindex=function(t,k,v)
@@ -40,7 +40,15 @@ function services.ReplicatedStorage:FindFirstChild(name)
   return part(surface(map,map,map))
  end}
 end
+local shadowMask
 function api:CreateEditableImage(opts)
+ if opts.Size and opts.Size.X==64 then
+  return {WritePixelsBuffer=function(_,_,_,data)
+   assert(buffer.len(data)==16384 and buffer.readu8(data,3)==0 and buffer.readu8(data,4*(32*64+32)+3)==142)
+   shadowMask=true
+  end}
+ end
+ if #images==3 and mode=='budget' then return nil end
  return {SourceType='Object',WritePixelsBuffer=function(self,start,size,data)
   assert(buffer.len(data)==512*256*4)
   assert(buffer.readu8(data,3)==255)
@@ -50,8 +58,12 @@ function api:CreateEditableImage(opts)
 end
 function api:CreateSurfaceAppearanceAsync(maps)
  assert(maps.ColorMap==images[1] and maps.MetalnessMap==images[3] and maps.RoughnessMap==images[2])
+ if maps.NormalMap then
+  assert(maps.NormalMap==images[4])
+  if mode=='normal' then error('normal unavailable') end
+ end
  if mode=='paint' then error('PBR unavailable') end
- return surface(maps.ColorMap,maps.RoughnessMap,maps.MetalnessMap)
+ return surface(maps.ColorMap,maps.RoughnessMap,maps.MetalnessMap,maps.NormalMap)
 end
 function api:CreateEditableMesh()
  objects+=1

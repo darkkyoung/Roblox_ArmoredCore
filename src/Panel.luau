@@ -153,8 +153,8 @@ function Panel.new(player)
 		weapon.Text=(melee and '유압 펀치' or '기관포')..'   [F]'
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
-		detail.TextColor3=detailed=='MESH + PBR' and ice or orange
-		detail.Text='v0.3.1    •    D07   /   '..(detailed or 'BASIC')
+		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
+		detail.Text='v0.3.2    •    D07   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end

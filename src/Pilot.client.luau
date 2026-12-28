@@ -309,6 +309,7 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 	end
 	if g.result then ko+=dt end
 	rigs[1]:draw(g.a,dt,ko,ready);rigs[2]:draw(g.b,dt,ko,ready)
+	Mill.ground()
 	light.Brightness*=math.exp(-dt*24)
 	ventTimer-=dt
 	if ventTimer<=0 then

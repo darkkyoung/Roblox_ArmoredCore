@@ -18,6 +18,7 @@ for mod in xml.findall('.//Item[@class="ModuleScript"]'):
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
 s+=Path('src/Pilot.client.luau').read_text()
 s+="""
+assert(shadowMask and services.Lighting.AmbientOcclusionIntensity==1.15)
 if mode=='legacy' then
  assert(not detailed and peak==8 and objects==9 and discarded==8)
  print('PASS reproduced v0.3 BASIC on ninth mutable allocation with budget of eight')
@@ -25,21 +26,23 @@ elseif mode=='basic' then
  assert(not detailed and objects==5 and peak==1 and active==0 and discarded==4 and #rigs[1].parts>150)
  print('PASS no partial replacement or scratch leak on actual allocation failure')
 else
- assert(detailed==(mode=='paint' and 'MESH' or 'MESH + PBR'))
+ local normals=mode~='paint' and mode~='import' and mode~='budget' and mode~='normal'
+ assert(detailed==(mode=='paint' and 'MESH' or (normals and 'MESH + PBR + N' or 'MESH + PBR')))
  assert(#rigs[1].parts==18 and active==0)
  if mode=='import' then
   assert(objects==0 and #images==0)
  else
   assert(peak==1 and objects==14 and triangles==8380 and baked+locked==14)
   assert(locked==(mode=='fixed' and 14 or 0))
-  assert(#images==3)
-  -- Verify each material region independently, including channel order.
-  local rough={.43,.55,.48,.27,.52,.77,.36,.58}
-  local metal={.24,.66,.82,.94,.18,.02,.05,.52}
-  for k=0,7 do
-   local i=4*(math.floor(k/4)*128*512+64*512+(k%4)*128+64)
-   assert(buffer.readu8(images[2].data,i)==math.round(rough[k+1]*255))
-   assert(buffer.readu8(images[3].data,i)==math.round(metal[k+1]*255))
+  assert(#images==(mode=='budget' and 3 or 4))
+  if mode=='mock' then
+   -- Compare every reconstructed texel to the saved Blender source.
+   for j=1,4 do
+    local pixels=images[j].data
+    local sum=0
+    for k=0,buffer.len(pixels)-1 do sum=(sum*257+buffer.readu8(pixels,k))%2147483647 end
+    assert(sum==expected[j],tostring(j)..' checksum '..tostring(sum))
+   end
   end
  end
  local count=0
@@ -47,6 +50,7 @@ else
   if p.Name:sub(1,4)=='D07_' then
    count+=1
    assert((p.material==nil)==(mode=='paint'))
+   if normals then assert(p.material.NormalMapContent==images[4] and p.CastShadow) end
    assert(p.Anchored and not p.CanCollide and p.Size.X>0 and p.Size.Y>0 and p.Size.Z>0)
   end
  end
@@ -59,6 +63,14 @@ local function playFrames(n)
  for i=1,n do list.frame(1/60) end
 end
 playFrames(2)
+local pads=0
+for _,o in created do
+ if o.Name=='SoleShadow' then
+  pads+=1
+  assert(o.CFrame and o.Anchored and not o.CanCollide and not o.CanQuery and not o.CastShadow)
+ end
+end
+assert(pads==4)
 press('V');playFrames(2);assert(first)
 press('Space');press('W');press('Unknown','MouseButton1')
 playFrames(32);press('LeftShift');playFrames(24)
@@ -83,7 +95,15 @@ g.b.z=35;playFrames(26);press('Unknown','MouseButton2');playFrames(11)
 assert(g.a.hp==1000 and g.b.stun>0)
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
 """
-for mode in ['mock','basic','fixed','paint','import','invalid','legacy']:
+from PIL import Image
+def checksum(im):
+ value=0
+ for byte in im.convert('RGBA').tobytes():value=(value*257+byte)%2147483647
+ return value
+orm=Image.open('models/D07_ORM.png')
+maps=[Image.open('models/D07_Paint.png'),orm.getchannel('G'),orm.getchannel('B'),Image.open('models/D07_Normal.png')]
+s='local expected={'+','.join(map(str,map(checksum,maps)))+'}\n'+s
+for mode in ['normal','budget','mock','basic','fixed','paint','import','invalid','legacy']:
  code=s
  if mode=='legacy':
   current=Path('src/Brawler.luau').read_text()

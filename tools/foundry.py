@@ -41,6 +41,13 @@ def tube(parent,n,start,end,d,col,mat=metal):
     return part(parent,n,tuple((a+b)*.5 for a,b in zip(start,end)),(length+.035,d,d),col,mat,(0,degrees(atan2(-z,x)),degrees(asin(y/length))),2)
 def cyl(parent,n,pos,h,d,color,axis='y',mat=metal):
     return part(parent,n,pos,(h,d,d),color,mat,{'x':(0,0,0),'y':(0,0,90),'z':(0,90,0)}[axis],2)
+def wash(el,name,face,color,power,radius,angle,casts=False):
+    p=obj(el,'SurfaceLight',name).find('Properties')
+    rgb=put(p,'Color3','Color')
+    for k,h in zip('RGB',(0,2,4)):ET.SubElement(rgb,k).text=str(int(color[h:h+2],16)/255)
+    put(p,'float','Brightness',power);put(p,'float','Range',radius)
+    put(p,'token','Face',face);put(p,'float','Angle',angle)
+    put(p,'bool','Shadows',str(casts).lower())
 def lamp(el,color,brightness,radius):
     p=obj(el,'PointLight','Spill').find('Properties')
     rgb=put(p,'Color3','Color')
@@ -83,7 +90,7 @@ for s in (-1,1):
         part(hall,'Bay',(105*s,31,z),(1,64,20.95),'41474F',rust)
         for k in range(-2,3):
             part(hall,'Rib',(104*s,31,z+k*4),(.42,59,.48),iron)
-        part(hall,'Glass',(103.6*s,45,z),(.25,12,18),'A9BDC7',glow)
+        part(hall,'Glass',(103.6*s,45,z),(.25,12,18),'566B7B',glow)
         for y in (39,45,51):part(hall,'Transom',(103*s,y,z),(.37,.42,19),steel)
         for k in (-6,-2,2,6):part(hall,'Mullion',(103*s,45,z+k),(.4,12,.36),dark)
         part(hall,'Girder',(96*s,31,z),(3,63,2.4),dark)
@@ -101,7 +108,7 @@ for s in (-1,1):
     part(hall,'Endwall',(0,30,119*s),(216,64,2),'494B4C',concrete)
     for i in range(-5,6):
         part(hall,'EndRib',(19*i,32,s*116),(1.6,64,2),iron)
-        part(hall,'HighWindow',(19*i,48,s*116.8),(16,13,.5),'A3B8C7',glow)
+        part(hall,'HighWindow',(19*i,48,s*116.8),(16,13,.5),'51677A',glow)
         for y in (44,48,52):part(hall,'Mullion',(19*i,y,116.35*s),(16,.28,.35),iron)
     for i in (-1,1):
         part(hall,'Shutter',(i*53,12,114*s),(31,24,1),dark)
@@ -126,7 +133,7 @@ for s in (-1,1):
     for i in range(12):
         a=pi*i/6
         part(furnace,'Gate',(16*sin(a),13,z+16*cos(a)),(3,11.7,2),dark,metal,(0,i*30,0))
-    lamp(part(furnace,'Tap',(0,9,s*88.9),(13,2,1),'FFBF51',glow),'FF7726',4,42)
+    lamp(part(furnace,'Tap',(0,9,s*88.9),(13,2,1),'FFBF51',glow),'FF7726',1.95,30)
     for x in (-22,22):
         cyl(furnace,'Duct',(x,20,z),40,5,steel)
         for y in (6,14,22,30,38):cyl(furnace,'Band',(x,y,z),.65,5.7,dark)
@@ -170,7 +177,9 @@ for s in (-1,1):
             tube(works,'Flange',pt(t),pt(t+.052),3.53,iron)
     part(works,'FurnaceMouth',(0,11.8,s*88.3),(22.8,13,1.2),'FF6715',glow)
     part(works,'Crucible',(0,10.6,s*87.54),(18.91,9.3,.48),'FFAC25',glow)
-    part(works,'WhiteHot',(0,8.4,s*87.19),(16,4.18,.3),'FFE292',glow)
+    face=part(works,'WhiteHot',(0,8.4,s*87.19),(16,4.18,.3),'FFE292',glow)
+    # Near face of each furnace points back across the arena (-Z on the south side).
+    wash(face,'Pour',5 if s>0 else 2,'FF8536',3.45,58,125)
     part(works,'DripRail',(0,18.35,s*87.18),(26.5,2.11,2.37),'713C24',rust)
     part(works,'Lintel',(0,19.8,s*86.7),(28.4,.88,3.34),steel)
     for j in range(-9,10):
@@ -180,7 +189,7 @@ for s in (-1,1):
     for j in range(-6,7):
         h=rng.uniform(1.5,4.7)
         part(works,'Stream',(j*1.13,7.6-h*.5,86.87*s),(rng.uniform(.26,.96),h,.36),'FFB33A',glow)
-    for x in (-10,10):lamp(part(works,'Firebox',(x,7.1,86.4*s),(2.4,3.2,.9),amber,glow),'FF7627',2.8,36)
+    for x in (-10,10):lamp(part(works,'Firebox',(x,7.1,86.4*s),(2.4,3.2,.9),amber,glow),'FF7627',2.1,32)
     for y,r in ((23,19),(34.6,16)):
         for i in range(-4,5):
             a=i*pi/14
@@ -209,12 +218,16 @@ for s in (-1,1):
             for h in (6,13,21,26):cyl(works,'Band',(s*80,h,v+k*5),.48,2.28,steel)
         part(works,'LampHousing',(x,14,v),(4.6,.92,8.6),dark)
         lamp(part(works,'TaskLamp',(x-2.42*s,13.76,v),(.29,.52,5.83),white,glow),'FFAD65',1.87,26)
-    # Side aisles light the centre independently of the player's camera.
-    for z in (-54,0,54):
-        x=31*s
+    # Three shadowed key fixtures reach the centre lane, offset fill keeps silhouettes readable.
+    for z in (-48,0,48):
+        x=-15 if s<0 else 18
         for j in (-1,1):cyl(works,'DropCable',(x+3*j,44,z),25,.15,black)
         part(works,'Floodlight',(x,31.67,z),(8,1.16,3.8),dark)
-        lamp(part(works,'Diffuser',(x,30.96,z),(7.31,.36,3.27),'DDEBFF',glow),'C1DCFF',1.7,42)
+        glass=part(works,'Diffuser',(x,30.96,z),(7.31,.36,3.27),'94ACBF',glow)
+        if s<0: wash(glass,'Skylight',4,'C6DEFF',3.35,57,115,True)
+        else: wash(glass,'Fill',4,'FFDBAE',1.42,50,120)
+        for offset in (-2.5,0,2.5):
+            part(works,'LampGuard',(x+offset,30.71,z),(.12,.18,3.53),iron)
     for z in (-72,0,72):
         # Catenaries and insulators
         for n in range(12):
@@ -487,7 +500,7 @@ def brawler():
         joint=part(limb,'Joint',(x,y,z),(.2,.2,.2))
         put(joint.find('Properties'),'float','Transparency',1)
         for color,(a,b,c),size,m,cylinder,lit in parts:
-            label='Sensor' if lit else ('Plate' if color=='E96A1D' else 'Structure')
+            label='Sensor' if lit else ('Plate' if color=='C85418' else 'Structure')
             if lit and name=='Head':c-=.025
             piece=part(limb,label,(x+a,y+b,z+c),size,color,glow if lit else metal,shape=2 if cylinder else 1)
             for field,value in zip(list(piece.find('Properties/CoordinateFrame'))[3:],m):field.text=str(round(value,7))

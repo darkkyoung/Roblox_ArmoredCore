@@ -32,25 +32,53 @@ local function enamel(api)
 	image:WritePixelsBuffer(Vector2.zero,size,pixels)
 	return image,idx
 end
--- Same palette as the packed GLB. Keep the color atlas if PBR isn't available.
+-- Shared LUT supplied by Blender. Height gradients use OpenGL (+Y) tangent space.
 local function finish(api,image,idx)
-	local function channel(values,chip)
-		local pixels=buffer.create(512*256*4)
-		for i=0,512*256-1 do
-			local code=buffer.readu8(idx,i)
-			local value=code%16==15 and chip or values[1+math.floor(code/16)]
-			buffer.writeu32(pixels,4*i,0xff000000+math.round(value*255)*65793)
-		end
-		local size=Vector2.new(512,256)
-		local img=assert(api:CreateEditableImage({Size=size}))
+	local lut=decode(require(script:WaitForChild("Enamel"))[3])
+	local w,h=512,256
+	local function upload(pixels)
+		local size=Vector2.new(w,h)
+		local img=assert(api:CreateEditableImage({Size=size}),'D07 channel allocation')
 		img:WritePixelsBuffer(Vector2.zero,size,pixels)
 		return Content.fromObject(img)
 	end
-	return api:CreateSurfaceAppearanceAsync({
-		ColorMap=Content.fromObject(image),
-		RoughnessMap=channel({.43,.55,.48,.27,.52,.77,.36,.58},.36),
-		MetalnessMap=channel({.24,.66,.82,.94,.18,.02,.05,.52},.88)
-	})
+	local heights=buffer.create(w*h)
+	local rough,metal=buffer.create(w*h*4),buffer.create(w*h*4)
+	for i=0,w*h-1 do
+		local at=3*buffer.readu8(idx,i)
+		buffer.writeu32(rough,4*i,0xff000000+buffer.readu8(lut,at)*65793)
+		buffer.writeu32(metal,4*i,0xff000000+buffer.readu8(lut,at+1)*65793)
+		buffer.writeu8(heights,i,buffer.readu8(lut,at+2))
+	end
+	local maps={ColorMap=Content.fromObject(image)}
+	maps.RoughnessMap=upload(rough)
+	maps.MetalnessMap=upload(metal)
+	local function normalLayer()
+		local pixels=buffer.create(w*h*4)
+		local read=buffer.readu8
+		for y=0,h-1 do
+			for x=0,w-1 do
+				local i=y*w+x
+				local dx=(x%128==0 or x%128==127) and 0 or read(heights,i-1)-read(heights,i+1)
+				local dy=(y%128==0 or y%128==127) and 0 or read(heights,i+w)-read(heights,i-w)
+				local k=127/math.sqrt(dx*dx+dy*dy+105*105)
+				local r,g,b=math.round(128+k*dx),math.round(128+k*dy),math.round(128+k*105)
+				buffer.writeu32(pixels,4*i,0xff000000+r+256*g+65536*b)
+			end
+		end
+		maps.NormalMap=upload(pixels)
+		local sa=assert(api:CreateSurfaceAppearanceAsync(maps))
+		if sa.NormalMapContent.SourceType==Enum.ContentSourceType.None then
+			sa:Destroy()
+			error('missing normal layer')
+		end
+		return sa
+	end
+	local ok,result=pcall(normalLayer)
+	if ok then return result,true end
+	warn('D07 | retrying PBR without normal map',result)
+	maps.NormalMap=nil
+	return api:CreateSurfaceAppearanceAsync(maps),false
 end
 local function geometry(limb)
 	local b=decode(require(script:WaitForChild(limb.Name)))
@@ -121,7 +149,7 @@ local function segment(api,b,counts)
 end
 local function align(part,limb,offset,size)
 	part.Name='D07_'..limb.Name
-	part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
+	part.CastShadow=true;part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
 	part.Color=Color3.fromRGB(255,255,255)
 	part.Size=size
 	part.CFrame=CFrame.new(limb:WaitForChild('Joint').Position+offset)
@@ -134,28 +162,34 @@ local function pbrReady(sa)
 end
 
 local function coat(api,staged,image,idx)
-	local surface=assert(finish(api,image,idx),'SurfaceAppearance unavailable')
+	local surface,normal=finish(api,image,idx)
 	assert(pbrReady(surface),'incomplete PBR channels')
 	for _,part in staged do
 		local copy=surface:Clone()
 		copy.Parent=part
 		assert(pbrReady(copy),'PBR clone lost a map')
+		if normal then assert(copy.NormalMapContent.SourceType~=Enum.ContentSourceType.None,'normal clone') end
 	end
 	surface:Destroy()
+	return normal
 end
 
 -- Optional static asset path: D07_Studio.gltf imported as separate MeshParts.
 -- The file has identity node rotations, so applying the rig transform exactly once is sufficient.
 local function imported(template,limbs,staged)
+	local normal=true
 	for _,limb in limbs do
 		local key='D07_'..limb.Name
 		local source=assert(template:FindFirstChild(key,true),'missing '..key)
 		assert(source:IsA('MeshPart') and pbrReady(source:FindFirstChildOfClass('SurfaceAppearance')),key..' needs PBR')
 		local part=source:Clone()
+		local sa=part:FindFirstChildOfClass('SurfaceAppearance')
+		normal=normal and sa.NormalMapContent.SourceType~=Enum.ContentSourceType.None
 		staged[limb]=part
 		local _,offset,size=geometry(limb)
 		align(part,limb,offset,size)
 	end
+	return normal
 end
 
 local function discard(staged)
@@ -169,13 +203,13 @@ local function prepare(model,staged)
 	local template=rs:FindFirstChild('D07_Studio') or workspace:FindFirstChild('D07_Studio')
 	if template then
 		if template.Parent==workspace then template.Parent=rs end
-		local ok,err=pcall(imported,template,limbs,staged)
+		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.3.1 | D07 imported 14/14 | PBR')
-			return 'MESH + PBR'
+			print('MECHFIGHT 0.3.2 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
-		warn('D07 | template not usable, loading embedded model',err)
+		warn('D07 | template not usable, loading embedded model',detail)
 	end
 	local api=game:GetService('AssetService')
 	local counts={static=0,fixed=0}
@@ -190,14 +224,14 @@ local function prepare(model,staged)
 	for _,part in staged do part.TextureContent=Content.fromObject(image) end
 	local painted,reason=pcall(coat,api,staged,image,idx)
 	if not painted then
-		warn('MECHFIGHT 0.3.1 | D07 color only',reason)
+		warn('MECHFIGHT 0.3.2 | D07 color only',reason)
 		for _,part in staged do
 			local sa=part:FindFirstChildOfClass('SurfaceAppearance')
 			if sa then sa:Destroy() end
 		end
 	end
-	print(('MECHFIGHT 0.3.1 | D07 static=%d fixed=%d PBR=%s'):format(counts.static,counts.fixed,tostring(painted)))
-	return painted and 'MESH + PBR' or 'MESH'
+	print(('MECHFIGHT 0.3.2 | D07 static=%d fixed=%d PBR=%s Normal=%s'):format(counts.static,counts.fixed,tostring(painted),tostring(painted and reason)))
+	return painted and (reason and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
 function Brawler.install(model)
@@ -205,7 +239,7 @@ function Brawler.install(model)
 	local ok,style=pcall(prepare,model,staged)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.3.1 | D07 BASIC',style)
+		warn('MECHFIGHT 0.3.2 | D07 BASIC',style)
 		return false
 	end
 	for limb,part in staged do

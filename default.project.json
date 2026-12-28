@@ -14,67 +14,71 @@
     "Lighting": {
       "$className": "Lighting",
       "$properties": {
-        "ClockTime": 15.2,
-        "Brightness": 2.45,
+        "Brightness": 2.12,
         "GlobalShadows": true,
         "Ambient": [
-          0.335,
-          0.345,
-          0.38
+          0.155,
+          0.17,
+          0.21
         ],
         "OutdoorAmbient": [
-          0.51,
-          0.57,
-          0.65
+          0.36,
+          0.425,
+          0.51
         ],
-        "EnvironmentDiffuseScale": 0.48,
-        "EnvironmentSpecularScale": 0.87,
-        "ExposureCompensation": 0.09
+        "EnvironmentDiffuseScale": 0.36,
+        "EnvironmentSpecularScale": 1,
+        "ExposureCompensation": -0.15,
+        "TimeOfDay": "14:12:00",
+        "GeographicLatitude": 18,
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true,
+        "ShadowSoftness": 0.24
       },
       "Air": {
         "$className": "Atmosphere",
         "$properties": {
-          "Density": 0.27,
-          "Offset": 0.19,
+          "Density": 0.292,
+          "Offset": 0.11,
           "Color": [
-            0.84,
-            0.86,
-            0.9
+            0.73,
+            0.79,
+            0.86
           ],
           "Decay": [
-            0.55,
-            0.48,
-            0.42
+            0.59,
+            0.44,
+            0.34
           ],
-          "Haze": 1.65,
-          "Glare": 0.09
+          "Haze": 1.8,
+          "Glare": 0.055
         }
       },
       "HotMetal": {
         "$className": "BloomEffect",
         "$properties": {
-          "Threshold": 1.47,
-          "Intensity": 0.16,
-          "Size": 21
+          "Threshold": 1.68,
+          "Intensity": 0.205,
+          "Size": 28
         }
       },
       "Grade": {
         "$className": "ColorCorrectionEffect",
         "$properties": {
-          "Contrast": 0.115,
-          "Saturation": -0.045,
+          "Contrast": 0.067,
+          "Saturation": -0.075,
           "TintColor": [
             1,
-            0.976,
-            0.931
+            0.985,
+            0.971
           ]
         }
       },
       "Shafts": {
         "$className": "SunRaysEffect",
         "$properties": {
-          "Intensity": 0.033,
-          "Spread": 0.47
+          "Intensity": 0.048,
+          "Spread": 0.58
         }
       }
     },

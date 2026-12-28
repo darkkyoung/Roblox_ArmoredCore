@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.3.1.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.3.2.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -55,13 +55,19 @@ def inspect(place):
 
 sources,instances=inspect(place)
 old,_=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
-for name in ("Pilot.client","Combat","Rig","Audio","Atmosphere","Finish","Solo.server"):
+previous,_=inspect(Path('dist/Mechfight-v0.3.1.rbxl').read_bytes())
+pilot=Path('src/Pilot.client.luau').read_bytes()
+assert pilot in sources and pilot.count(b'\tMill.ground()\n')==1
+assert pilot.replace(b'\tMill.ground()\n',b'') in previous
+for name in ("Combat","Rig","Audio","Finish","Solo.server"):
     source=Path("src",name+".luau").read_bytes()
-    assert source in old and source in sources,name
-print("PASS unchanged v0.3 player input, camera, combat, rig, sound, world and server scripts")
+    assert source in previous and source in sources,name
+print("PASS unchanged v0.3.1 input, camera, combat, rig, sound, finish and server; Pilot only adds contact pass")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
 import json
 assets=list(json.loads(Path('build/proxy.json').read_text()))+['Enamel']
+for k in assets:
+    if k!='Enamel':assert Path('build',k+'.luau').read_bytes() in previous,k
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
 assert len(xml.findall('.//Item'))==instances
@@ -80,3 +86,21 @@ for name in ['Foundry07','Breaker12']:
             assert p.attrib['class']=='Part' and p.findtext('Properties/bool[@name="Anchored"]')=='true'
 print('PASS',len(sources),'embedded scripts,',instances,'instances,',len(place),'bytes')
 print('SHA256',hashlib.sha256(place).hexdigest())
+
+def prop(item,name):
+    return item.findtext(f'Properties/*[@name="{name}"]')
+lighting=children(xml)['Lighting']
+assert prop(lighting,'LightingStyle')=='0' and prop(lighting,'PrioritizeLightingQuality')=='true'
+assert prop(lighting,'GlobalShadows')=='true' and prop(lighting,'TimeOfDay')=='14:12:00'
+lights=scene.findall('.//Item[@class="SurfaceLight"]')
+assert Counter(prop(o,'Name') for o in lights)=={'Skylight':3,'Fill':3,'Pour':2}
+for panel in scene.findall('.//Item[@class="Part"]'):
+    for lamp in panel.findall('Item[@class="SurfaceLight"]'):
+        x,y,z=[float(i.text) for i in panel.find('Properties/CoordinateFrame')[:3]]
+        name=prop(lamp,'Name')
+        if name=='Pour':
+            assert prop(lamp,'Face')==('5' if z>0 else '2')
+        else:
+            assert prop(lamp,'Face')=='4' and x*x+y*y+24**2 < float(prop(lamp,'Range'))**2
+            assert (prop(lamp,'Shadows')=='true')==(name=='Skylight')
+print('PASS 14 original geometry streams, Realistic, 3 shadow keys, 3 fills, 2 inward pours')

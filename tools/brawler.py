@@ -10,29 +10,48 @@ out=root/('build' if '--no-render' in sys.argv else 'models');out.mkdir(exist_ok
 build=root/'build';build.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-# UV atlas. Eight material regions share a tiled patina, dry-brushed edges and individual chips.
-colors=['E96A1D','272C33','505761','9AA4AA','EDE1BC','12171E','FFBC35','B54A13']
+# Reuse the original UV layout. Atlas texels 4..123 span a face, including bevels.
+colors=['C85418','333942','646A70','A8B0B4','DDD1AC','171B21','FFBC35','923811']
 paint,black,steel,chrome,ivory,rubber,amber,oxide=range(8)
 def rgb(c):return np.array(list(bytes.fromhex(c)))
 rng=np.random.default_rng(77)
 N=128
-palette=[];tiles=[]
+palette=[];tiles=[];channels=[]
+y,x=np.mgrid[:N,:N]
+edge=np.minimum.reduce([x,y,N-1-x,N-1-y])
+def noise(nx,ny):
+    # Smooth, aperiodic variation without a dependency on SciPy inside Blender.
+    g=rng.normal(size=(ny+1,nx+1))
+    i,u=np.divmod(x*nx,N);j,v=np.divmod(y*ny,N)
+    s=u/N;t=v/N
+    return (1-t)*((1-s)*g[j,i]+s*g[j,i+1])+t*((1-s)*g[j+1,i]+s*g[j+1,i+1])
 for m,col in enumerate(colors):
-    y,x=np.mgrid[:N,:N];edge=np.minimum.reduce([x,y,N-1-x,N-1-y])
-    field=rng.normal(0,1,(N,N))
-    for k in [2,6,12,23]:
-        field+=rng.normal(0,.6,(k,k))[y*k//N,x*k//N]
-    chips=(field>3.65)|((edge<5)&(field+1.2*(5-edge)>5.3))
-    for i in range(31):
-        a,b=rng.integers(N,size=2);slope=rng.uniform(-1,1)
-        chips|=(abs(y-a-(x-b)*slope)<.52)&(x>b)&(x-b<rng.integers(3,21))&(field>-.8)
-    values=np.clip(np.rint(7+field*2.1-(edge<3)*1.5),0,13).astype(np.uint8)
-    if m in (paint,oxide,steel,black,ivory):values[chips]=np.where(field[chips]>2.4,14,15)
-    if m==amber:values[:]=8
+    # Soot in panel margins, broad cloudy enamel, longitudinal tooling marks on steel.
+    field=noise(4,4)*1.25+noise(12,14)*.67+noise(51,42)*.34
+    if m in (chrome,steel):field=field*.51+noise(3,103)*.91
+    patina=noise(19,23)+.48*noise(49,50)
+    values=np.clip(np.rint(7+field-3.8*np.exp(-np.maximum(edge-4,0)/6)),0,12).astype(np.uint8)
+    if m in (paint,oxide,steel,black,ivory):
+        mask=(edge<8.4+patina*1.65)&(patina>.28+(edge-4)*.15)
+        cuts=np.zeros_like(mask)
+        for i in range(8):
+            a,b=rng.integers(9,109,size=2)
+            slope=rng.uniform(-.75,.75)
+            cuts|=(abs(y-a-(x-b)*slope)<.6)&(x>b)&(x-b<rng.integers(5,24))&(patina>-.7)
+        values[mask]=13
+        values[mask&(patina>1.12)]=14
+        values[cuts]=13
+        values[(mask&(patina>1.55))|(cuts&(patina>.55))]=15
+    if m==amber:values[:]=7
     tiles.append(values+16*m)
-    palette.extend([np.clip(rgb(col)*(1+(i-7)*.021),0,255) for i in range(14)]+[rgb('493D36'),rgb('C1BBAA')])
+    palette.extend([np.clip(rgb(col)*(1+(i-7)*.035),0,255) for i in range(13)]+[rgb('693F2B'),rgb('545557'),rgb('898B88')])
+    rough=[.39,.49,.39,.23,.5,.8,.32,.62][m]
+    metallic=[.035,.59,.91,.97,.03,0,.04,.24][m]
+    # Signed relief is encoded as an unsigned height. The same LUT feeds Blender and Luau.
+    channels.extend([(round(255*(rough+(7-i)*.013)),round(255*metallic),124+i) for i in range(13)]+[(185,46,113),(129,206,104),(84,240,96)])
 idx=np.vstack([np.hstack(tiles[i:i+4]) for i in (0,4)])
 palette=np.array(palette,dtype='uint8')
+channels=np.array(channels,dtype='uint8')
 W,H=4*N,2*N
 def image(name,pixels,data=False):
     im=bpy.data.images.new(name,width=W,height=H,alpha=False)
@@ -41,11 +60,15 @@ def image(name,pixels,data=False):
     im.pixels.foreach_set(rgba.ravel());im.filepath_raw=str(out/(name+'.png'));im.file_format='PNG';im.save();im.pack()
     return im
 atlas=image('D07_Paint',palette[idx]/255)
-mr=np.zeros((H,W,3))
-mr[:,:,1]=np.array([.43,.55,.48,.27,.52,.77,.36,.58])[idx//16]
-mr[:,:,2]=np.array([.24,.66,.82,.94,.18,.02,.05,.52])[idx//16]
-mr[idx%16==15]=[0,.36,.88]
-metal=image('D07_ORM',mr+np.array([1,0,0]),True)
+mr=np.ones((H,W,3));mr[:,:,1:]=channels[idx,:2]/255
+metal=image('D07_ORM',mr,True)
+h=channels[idx,2].astype(float)
+dx=np.roll(h,1,axis=1)-np.roll(h,-1,axis=1)
+dy=np.roll(h,-1,axis=0)-np.roll(h,1,axis=0)
+dx[:,::N]=dx[:,N-1::N]=dy[::N,:]=dy[N-1::N,:]=0
+normal=np.stack((dx,dy,np.full_like(h,105)),axis=-1)
+normal/=np.linalg.norm(normal,axis=-1,keepdims=True)
+bump=image('D07_Normal',np.floor(128+127*normal+.5)/255,True)
 mat=bpy.data.materials.new('Foundry | baked enamel and steel');mat.use_nodes=True
 tree=mat.node_tree;bs=tree.nodes.get('Principled BSDF')
 def tex(im,y):
@@ -54,12 +77,15 @@ tree.links.new(tex(atlas,290),bs.inputs['Base Color'])
 sep=tree.nodes.new('ShaderNodeSeparateColor');sep.location=(-350,-90)
 tree.links.new(tex(metal,-70),sep.inputs[0])
 for i,n in [(1,'Roughness'),(2,'Metallic')]:tree.links.new(sep.outputs[i],bs.inputs[n])
+nm=tree.nodes.new('ShaderNodeNormalMap');nm.location=(-350,-400)
+tree.links.new(tex(bump,-430),nm.inputs['Color'])
+tree.links.new(nm.outputs['Normal'],bs.inputs['Normal'])
 def pack(b):return base64.b64encode(b).decode()
 def module(n,body):
     path=build/(n+'.luau')
     path.write_text('return '+body+'\n')
     assert path.stat().st_size<195000,(n,path.stat().st_size)
-module('Enamel','{"'+pack(palette.tobytes())+'","'+pack(idx.tobytes())+'"}')
+module('Enamel','{"'+pack(palette.tobytes())+'","'+pack(idx.tobytes())+'","'+pack(channels.tobytes())+'"}')
 V=Vector
 # Actual mapping x,-z,y; front is +Y. Camera views from +Y.
 swap=Matrix(((1,0,0),(0,0,-1),(0,1,0)))

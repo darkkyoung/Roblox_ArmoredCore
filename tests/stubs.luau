@@ -31,11 +31,16 @@ mt.__index=function(a,k)
 end
 local CFrame={new=cf,Angles=function()return cf() end,lookAt=cf}
 local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(t,k) t[k]=setmetatable({},{__index=function(_,a)return a end});return t[k] end})
-local Instance={new=function(n)return {ClassName=n,Play=noop,Emit=noop,Clear=noop}end}
+local created={}
+local Instance={new=function(n)
+ local o={ClassName=n,Play=noop,Emit=noop,Clear=noop}
+ table.insert(created,o)
+ return o
+end}
 local Random={new=function()return {NextNumber=function(_,a,b)return a or .5 end}end}
 local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=noop}
-local Vector2={new=noop}
+local Vector2={new=v}
 local function obj(name,children)
  return {Name=name,GetChildren=function()local t={} for _,p in children do if not p.removed then table.insert(t,p) end end return t end,raw=children,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
 end
@@ -44,8 +49,8 @@ local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(
 local run={BindToRenderStep=function(_,_,_,f)list.frame=f end}
 local workspace=obj('workspace',{})
 workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
-workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>=18) end
-local services={Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
+workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>=18) for i,p in parts do p.CFrame=frames[i] end end
+local services={Lighting={},Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
 local game={GetService=function(_,k)return services[k] end,IsLoaded=function()return true end}
 local NumberRange={new=noop}
 local ColorSequence={new=noop}

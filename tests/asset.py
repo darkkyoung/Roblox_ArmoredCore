@@ -8,7 +8,7 @@ def inspect(path):
     assert data[:4]==b'glTF' and unpack_from('<I',data,8)[0]==len(data)
     doc=json.loads(data[20:20+unpack_from('<I',data,12)[0]])
     maps=doc['materials'][0]['pbrMetallicRoughness']
-    assert len(doc['images'])==2 and 'baseColorTexture' in maps and 'metallicRoughnessTexture' in maps
+    assert len(doc['images'])==3 and 'normalTexture' in doc['materials'][0] and 'baseColorTexture' in maps and 'metallicRoughnessTexture' in maps
     assert len(doc['meshes'])==14
     total=0
     for part in doc['meshes']:
@@ -28,7 +28,7 @@ gltf=json.loads(Path('dist/D07_Studio.gltf').read_text())
 payload=b64decode(gltf['buffers'][0]['uri'].split(',')[1])
 glb=Path('models/D07.glb').read_bytes()
 assert payload==glb[28+unpack_from('<I',glb,12)[0]:][:len(payload)]
-assert len(gltf['nodes'])==14 and len(gltf['images'])==2
+assert len(gltf['nodes'])==14 and len(gltf['images'])==3
 def view(i):
     item=gltf['bufferViews'][i]
     start=item.get('byteOffset',0)
@@ -67,4 +67,4 @@ for node in gltf['nodes']:
             tri.append(unpack_from('<hhh',b,28+6*i)+(u,v))
         actual[oriented(tri)]+=1
     assert actual==expected,(name,len(actual-expected))
-print('PASS 14 Studio import nodes, both source PNGs and all oriented triangles with UVs')
+print('PASS 14 Studio import nodes, three source PNGs and all oriented triangles with UVs')

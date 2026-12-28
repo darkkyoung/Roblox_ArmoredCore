@@ -8,12 +8,14 @@ python3 tools/studio_model.py
 for f in src/*.luau tests/*.luau; do luau-compile "$f" >/dev/null; done
 luau tests/duel.luau
 luau tests/routes.luau
-rojo build -o dist/Mechfight-v0.3.1.rbxl
+rojo build -o dist/Mechfight-v0.3.2.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
 python3 tests/asset.py
 python3 tests/smoke.py
 luau build/mock.luau
+luau build/budget.luau
+luau build/normal.luau
 luau build/fixed.luau
 luau build/import.luau
 luau build/invalid.luau
