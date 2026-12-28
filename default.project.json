@@ -33,7 +33,8 @@
         "GeographicLatitude": 18,
         "LightingStyle": "Realistic",
         "PrioritizeLightingQuality": true,
-        "ShadowSoftness": 0.19
+        "ShadowSoftness": 0.19,
+        "Technology": "Future"
       },
       "Air": {
         "$className": "Atmosphere",
@@ -160,6 +161,258 @@
         },
         "Strip4": {
           "$path": "build/Strip4.luau"
+        },
+        "H09_ArmL": {
+          "$path": "build/H09_ArmL.luau"
+        },
+        "H09_ArmR": {
+          "$path": "build/H09_ArmR.luau"
+        },
+        "H09_BootL": {
+          "$path": "build/H09_BootL.luau"
+        },
+        "H09_BootR": {
+          "$path": "build/H09_BootR.luau"
+        },
+        "H09_Head": {
+          "$path": "build/H09_Head.luau"
+        },
+        "H09_Hull": {
+          "$path": "build/H09_Hull.luau"
+        },
+        "H09_ShinL": {
+          "$path": "build/H09_ShinL.luau"
+        },
+        "H09_ShinR": {
+          "$path": "build/H09_ShinR.luau"
+        },
+        "H09_ThighL": {
+          "$path": "build/H09_ThighL.luau"
+        },
+        "H09_ThighR": {
+          "$path": "build/H09_ThighR.luau"
+        },
+        "L03_ArmL": {
+          "$path": "build/L03_ArmL.luau"
+        },
+        "L03_ArmR": {
+          "$path": "build/L03_ArmR.luau"
+        },
+        "L03_BootL": {
+          "$path": "build/L03_BootL.luau"
+        },
+        "L03_BootR": {
+          "$path": "build/L03_BootR.luau"
+        },
+        "L03_Head": {
+          "$path": "build/L03_Head.luau"
+        },
+        "L03_Hull": {
+          "$path": "build/L03_Hull.luau"
+        },
+        "L03_ShinL": {
+          "$path": "build/L03_ShinL.luau"
+        },
+        "L03_ShinR": {
+          "$path": "build/L03_ShinR.luau"
+        },
+        "L03_ThighL": {
+          "$path": "build/L03_ThighL.luau"
+        },
+        "L03_ThighR": {
+          "$path": "build/L03_ThighR.luau"
+        },
+        "M02_Drive": {
+          "$path": "build/M02_Drive.luau"
+        },
+        "M02_Ram": {
+          "$path": "build/M02_Ram.luau"
+        },
+        "M03_Drive": {
+          "$path": "build/M03_Drive.luau"
+        },
+        "M03_Ram": {
+          "$path": "build/M03_Ram.luau"
+        },
+        "M04_Drive": {
+          "$path": "build/M04_Drive.luau"
+        },
+        "M04_Ram": {
+          "$path": "build/M04_Ram.luau"
+        },
+        "R02_Gun": {
+          "$path": "build/R02_Gun.luau"
+        },
+        "R02_Rotor": {
+          "$path": "build/R02_Rotor.luau"
+        },
+        "R03_Gun": {
+          "$path": "build/R03_Gun.luau"
+        },
+        "R03_Rotor": {
+          "$path": "build/R03_Rotor.luau"
+        },
+        "R04_Gun": {
+          "$path": "build/R04_Gun.luau"
+        },
+        "R04_Rotor": {
+          "$path": "build/R04_Rotor.luau"
+        },
+        "S14_ArmL": {
+          "$path": "build/S14_ArmL.luau"
+        },
+        "S14_ArmR": {
+          "$path": "build/S14_ArmR.luau"
+        },
+        "S14_BootL": {
+          "$path": "build/S14_BootL.luau"
+        },
+        "S14_BootR": {
+          "$path": "build/S14_BootR.luau"
+        },
+        "S14_Head": {
+          "$path": "build/S14_Head.luau"
+        },
+        "S14_Hull": {
+          "$path": "build/S14_Hull.luau"
+        },
+        "S14_ShinL": {
+          "$path": "build/S14_ShinL.luau"
+        },
+        "S14_ShinR": {
+          "$path": "build/S14_ShinR.luau"
+        },
+        "S14_ThighL": {
+          "$path": "build/S14_ThighL.luau"
+        },
+        "S14_ThighR": {
+          "$path": "build/S14_ThighR.luau"
+        },
+        "Shell_H09_ArmL": {
+          "$path": "build/Shell_H09_ArmL.luau"
+        },
+        "Shell_H09_ArmR": {
+          "$path": "build/Shell_H09_ArmR.luau"
+        },
+        "Shell_H09_BootL": {
+          "$path": "build/Shell_H09_BootL.luau"
+        },
+        "Shell_H09_BootR": {
+          "$path": "build/Shell_H09_BootR.luau"
+        },
+        "Shell_H09_Head": {
+          "$path": "build/Shell_H09_Head.luau"
+        },
+        "Shell_H09_Hull": {
+          "$path": "build/Shell_H09_Hull.luau"
+        },
+        "Shell_H09_ShinL": {
+          "$path": "build/Shell_H09_ShinL.luau"
+        },
+        "Shell_H09_ShinR": {
+          "$path": "build/Shell_H09_ShinR.luau"
+        },
+        "Shell_H09_ThighL": {
+          "$path": "build/Shell_H09_ThighL.luau"
+        },
+        "Shell_H09_ThighR": {
+          "$path": "build/Shell_H09_ThighR.luau"
+        },
+        "Shell_L03_ArmL": {
+          "$path": "build/Shell_L03_ArmL.luau"
+        },
+        "Shell_L03_ArmR": {
+          "$path": "build/Shell_L03_ArmR.luau"
+        },
+        "Shell_L03_BootL": {
+          "$path": "build/Shell_L03_BootL.luau"
+        },
+        "Shell_L03_BootR": {
+          "$path": "build/Shell_L03_BootR.luau"
+        },
+        "Shell_L03_Head": {
+          "$path": "build/Shell_L03_Head.luau"
+        },
+        "Shell_L03_Hull": {
+          "$path": "build/Shell_L03_Hull.luau"
+        },
+        "Shell_L03_ShinL": {
+          "$path": "build/Shell_L03_ShinL.luau"
+        },
+        "Shell_L03_ShinR": {
+          "$path": "build/Shell_L03_ShinR.luau"
+        },
+        "Shell_L03_ThighL": {
+          "$path": "build/Shell_L03_ThighL.luau"
+        },
+        "Shell_L03_ThighR": {
+          "$path": "build/Shell_L03_ThighR.luau"
+        },
+        "Shell_M02_Drive": {
+          "$path": "build/Shell_M02_Drive.luau"
+        },
+        "Shell_M02_Ram": {
+          "$path": "build/Shell_M02_Ram.luau"
+        },
+        "Shell_M03_Drive": {
+          "$path": "build/Shell_M03_Drive.luau"
+        },
+        "Shell_M03_Ram": {
+          "$path": "build/Shell_M03_Ram.luau"
+        },
+        "Shell_M04_Drive": {
+          "$path": "build/Shell_M04_Drive.luau"
+        },
+        "Shell_M04_Ram": {
+          "$path": "build/Shell_M04_Ram.luau"
+        },
+        "Shell_R02_Gun": {
+          "$path": "build/Shell_R02_Gun.luau"
+        },
+        "Shell_R02_Rotor": {
+          "$path": "build/Shell_R02_Rotor.luau"
+        },
+        "Shell_R03_Gun": {
+          "$path": "build/Shell_R03_Gun.luau"
+        },
+        "Shell_R03_Rotor": {
+          "$path": "build/Shell_R03_Rotor.luau"
+        },
+        "Shell_R04_Gun": {
+          "$path": "build/Shell_R04_Gun.luau"
+        },
+        "Shell_R04_Rotor": {
+          "$path": "build/Shell_R04_Rotor.luau"
+        },
+        "Shell_S14_ArmL": {
+          "$path": "build/Shell_S14_ArmL.luau"
+        },
+        "Shell_S14_ArmR": {
+          "$path": "build/Shell_S14_ArmR.luau"
+        },
+        "Shell_S14_BootL": {
+          "$path": "build/Shell_S14_BootL.luau"
+        },
+        "Shell_S14_BootR": {
+          "$path": "build/Shell_S14_BootR.luau"
+        },
+        "Shell_S14_Head": {
+          "$path": "build/Shell_S14_Head.luau"
+        },
+        "Shell_S14_Hull": {
+          "$path": "build/Shell_S14_Hull.luau"
+        },
+        "Shell_S14_ShinL": {
+          "$path": "build/Shell_S14_ShinL.luau"
+        },
+        "Shell_S14_ShinR": {
+          "$path": "build/Shell_S14_ShinR.luau"
+        },
+        "Shell_S14_ThighL": {
+          "$path": "build/Shell_S14_ThighL.luau"
+        },
+        "Shell_S14_ThighR": {
+          "$path": "build/Shell_S14_ThighR.luau"
         }
       }
     },

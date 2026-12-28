@@ -80,7 +80,7 @@ function Panel.new(player)
 	end
 	local status=dock('Foundry',.026,.955,0,1,280,90,true)
 	box(status,'Marker',0,0,5,90,orange)
-	txt(status,'ID',16,8,192,20,'07  /  FOUNDRY',15,ink)
+	local identity=txt(status,'ID',16,8,192,20,'07  /  FOUNDRY',15,ink)
 	local hull=txt(status,'Hull',180,6,84,24,'',19,ink,right)
 	local hp=meter(status,'Armor',34,248,orange)
 	local speed=txt(status,'Drive',16,51,245,29,'',14,dim)
@@ -127,6 +127,48 @@ function Panel.new(player)
 	end
 	local lastSize,damage,hold=nil,'',0
 	local self={}
+    local function button(parent,name,x,y,w,h,label,tint,fg)
+        local b=Instance.new('TextButton')
+        b.Name=name;b.Text=label;b.Font=Enum.Font.GothamBold;b.TextSize=17
+        b.Size=UDim2.fromOffset(w,h);b.Position=UDim2.fromOffset(x,y)
+        b.BackgroundColor3=tint;b.TextColor3=fg;b.BorderSizePixel=0;b.ZIndex=12
+        b.Parent=parent
+        return b
+    end
+    local bay=dock('Loadout',.957,.5,1,.5,424,494,true)
+    box(bay,'Rule',0,0,424,4,orange)
+    txt(bay,'Title',23,14,290,34,'MECHFIGHT',25,ink)
+    txt(bay,'Stage',246,18,154,27,'IRON PIT   /   0.4',14,orange,right)
+    local labels,notes,options={},{},{}
+    for i,titleText in {'기체','오른팔   /   근접','왼팔   /   원거리'} do
+        local y=59+(i-1)*103
+        txt(bay,'Slot',24,y,360,19,titleText,14,dim)
+        box(bay,'Tray',23,y+24,378,42,back,.03)
+        labels[i]=txt(bay,'Value',70,y+23,284,42,'',18,ink,center)
+        notes[i]=txt(bay,'Info',23,y+70,377,20,'',14,dim)
+        for _,dir in {-1,1} do
+            local b=button(bay,'Select'..i..(dir<0 and 'Prev' or 'Next'),dir<0 and 23 or 357,y+24,44,42,dir<0 and '<' or '>',steel,ink)
+            table.insert(options,b)
+            b.Activated:Connect(function()self.select(i,dir)end)
+        end
+    end
+    local state=txt(bay,'Material',23,364,378,23,'',14,ice)
+    local launch=button(bay,'Launch',23,397,378,48,'전투 시작    [ SPACE ]',orange,dark)
+    txt(bay,'Help',23,452,378,25,'좌클릭 공격     우클릭 가드     F 무기 전환',14,dim,center)
+    local change=button(card,'Refit',126,147,284,39,'기체 및 무장 변경',back,orange)
+    change.Activated:Connect(function()self.refit()end)
+    launch.Activated:Connect(function()self.start()end)
+    function self:preview(a,style,busy)
+        labels[1].Text=a.frame.code..'   '..a.frame.name..'   /   '..a.frame.label
+        labels[2].Text='M0'..a.mid..'   '..a.tool.label
+        labels[3].Text='R0'..a.rid..'   '..a.gun.label
+        notes[1].Text=a.frame.info;notes[2].Text=a.tool.info;notes[3].Text=a.gun.info
+        state.Text=busy and '장착 중…' or (style or 'BASIC   /   간소화 모델')
+        state.TextColor3=style and ice or orange
+        launch.Text=busy and '장착 중…' or '전투 시작    [ SPACE ]'
+        launch.BackgroundColor3=busy and steel or orange
+        for _,b in options do b.AutoButtonColor=not busy end
+    end
 	function self:feedback(e)
 		if e.a.id==1 then
 			damage=e.kind=='parry' and 'PARRY' or (e.kind=='block' and 'BLOCK' or ('−'..tostring(e.v)))
@@ -142,26 +184,29 @@ function Panel.new(player)
 		end
 		local a,b=g.a,g.b
 		cab.Visible=first;deck.Visible=first;lamp.Visible=first
-		hp(a.hp*.001);enemyHp(b.hp*.001);heat(a.heat*.01);boost(a.energy*.01)
+		hp(a.hp/a.frame.hp);enemyHp(b.hp*.001);heat(a.heat*.01);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
-		speed.Text=string.format('%.0f ST/s    •    %s',math.sqrt(a.vx*a.vx+a.vz*a.vz),a.guard and 'GUARD' or a.punchCD>0 and string.format('RAM  %.1fs',a.punchCD) or 'RAM  READY')
+		speed.Text=string.format('%.0f ST/s    •    %s',math.sqrt(a.vx*a.vx+a.vz*a.vz),a.guard and 'GUARD' or a.punchCD>0 and string.format('M0%d  %.1fs',a.mid,a.punchCD) or ('M0'..a.mid..'  READY'))
 		heatTxt.Text=string.format('HEAT   %d%%     %s',a.heat,a.hot and 'COOLING' or '')
 		boostTxt.Text=string.format('THRUST   %d%%    %s',a.energy,a.boostCD>0 and string.format('%.1fs',a.boostCD) or '')
 		mode.Text=(first and 'COCKPIT' or 'CHASE')..(lock and '    /    TRACK' or '    /    MANUAL')
 		range.Text=string.format('%.0f ST',d)
 		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
-		weapon.Text=(melee and '유압 펀치' or '기관포')..'   [F]'
+		weapon.Text=(melee and a.tool.label or a.gun.label)..'   [F]'
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.3.3    •    D07   /   '..(detailed or 'BASIC')
+		detail.Text='v0.4    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
 		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  우클릭 가드' or (a.guard and '방어 중' or '')))
-		card.Visible=ready or paused or g.result~=nil
-		scope.Visible=not card.Visible
+		identity.Text=a.frame.code..'  /  '..a.frame.name
+        card.Visible=not ready and (paused or g.result~=nil)
+        bay.Visible=ready
+        enemy.Visible=not ready;status.Visible=not ready;arm.Visible=not ready
+        scope.Visible=not ready and not card.Visible
 		if ready then
 			title.Text='MECHFIGHT   /   IRON PIT'
 			note.Text='WASD 이동   •   마우스 좌우 조준   •   Q 자동 추적   •   V 시점'
@@ -173,7 +218,7 @@ function Panel.new(player)
 		elseif paused then
 			title.Text='일시 정지';note.Text='R 재시작    •    V 시점 전환';start.Text='[ P ]   계속'
 		end
-		help.Visible=ready or paused or (not g.result and time<10)
+		help.Visible=not ready and (paused or (not g.result and time<10))
 	end
 	return self
 end

@@ -62,6 +62,10 @@ else
  assert(count==14)
  print('PASS',mode,'peak mutable',peak,'PBR or color-only status',detailed)
 end
+local function click(name)
+ for _,o in created do if o.Name==name and o.ClassName=='TextButton' then o.Activated.fn();return end end
+ error(name)
+end
 local function press(k,t)input.InputBegan.fn({KeyCode=k,UserInputType=t or 'Keyboard'},false)end
 local function release(k,t)input.InputEnded.fn({KeyCode=k,UserInputType=t or 'Keyboard'}) end
 local function playFrames(n)
@@ -106,6 +110,33 @@ press('F');press('Unknown','MouseButton2');input.WindowFocusReleased.fn();assert
 press('R');assert(not melee)
 g.b.z=35;playFrames(26);press('Unknown','MouseButton2');playFrames(11)
 assert(g.a.hp==1000 and g.b.stun>0)
+if mode=='mock' then
+ press('P');click('Refit');assert(ready)
+ local combos={}
+ for f=1,4 do
+  click('Select1Next')
+  for m=1,4 do
+   click('Select2Next')
+   for r=1,4 do
+    click('Select3Next');playFrames(1)
+    local a=g.a
+    local id=a.frame.code..a.mid..a.rid
+    assert(not combos[id] and detailed=='MESH + PBR + N')
+    combos[id]=true
+    assert(a.hp==a.frame.hp and #rigs[1].parts>=16 and #rigs[1].parts<=18)
+    click('Launch');assert(not ready)
+    g.b.z=34
+    press('Unknown','MouseButton1');playFrames(23);release('Unknown','MouseButton1')
+    press('F');press('Unknown','MouseButton1');playFrames(21);release('Unknown','MouseButton1')
+    assert(g.b.hp<1000 and g.a.punchCD>0)
+    press('V');playFrames(1);press('V')
+    press('P');click('Refit');assert(ready)
+   end
+  end
+ end
+ assert(objects==56 and peak==1 and live==4)
+ print('PASS 64 unique combinations, refit, preview, attack and cameras; meshes',objects,'atlas maps',live)
+end
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
 """
 from PIL import Image

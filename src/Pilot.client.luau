@@ -14,7 +14,9 @@ local Mill=require(RS:WaitForChild('Atmosphere'))
 local scene=workspace:WaitForChild('Foundry')
 if not game:IsLoaded() then game.Loaded:Wait() end
 local shell=scene:WaitForChild('Foundry07')
-local detailed=require(RS:WaitForChild('Brawler')).install(shell)
+local Brawler=require(RS:WaitForChild('Brawler'))
+local pristine=shell:Clone()
+local detailed=Brawler.install(shell)
 local rigs={Rig.new(scene:WaitForChild('Foundry07'),false),Rig.new(scene:WaitForChild('Breaker12'),true)}
 local ui=Panel.new(Players.LocalPlayer)
 pcall(function() Starter:SetCoreGuiEnabled(Enum.CoreGuiType.All,false) end)
@@ -135,7 +137,10 @@ task.defer(function()
 	if not ok then warn('MECHFIGHT | Using base materials only',reason) end
 end)
 local ready,paused,first,tracking=true,false,false,true
+local choice={2,1,1}
+local busy=false
 local g=Combat.new()
+ui:preview(g.a,detailed,false)
 local yaw,lag,ko,shake,kick,fovKick,clock=0,0,0,0,0,0,0
 local held={}
 local K,T=Enum.KeyCode,Enum.UserInputType
@@ -148,12 +153,55 @@ local function clear()
 	table.clear(held);punch=false;dash=false
 end
 local function reset()
-	g=Combat.new();lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
+	g=Combat.new(table.unpack(choice));lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
 	ready=false;paused=false;melee=false;changeTime=-1;clear()
 	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
 	light.Brightness=0;proximity=0
 	for _,e in effects do e.life=0;e.part.Transparency=1 end
+end
+local flights={}
+local function clearFlights()
+    for _,f in flights do f.part:Destroy() end
+    table.clear(flights)
+end
+local function begin()
+    if busy then return end
+    clearFlights()
+    reset()
+end
+ui.start=function() if ready then begin() end end
+ui.refit=function()
+    if ready or not (paused or g.result) then return end
+    begin()
+    ready=true;first=false;rigs[1]:cockpit(false)
+    ui:preview(g.a,detailed,false)
+end
+ui.select=function(index,dir)
+    if busy or not ready then return end
+    busy=true
+    local nextChoice=table.clone(choice)
+    nextChoice[index]=(nextChoice[index]-1+dir)%4+1
+    local candidate=Combat.new(table.unpack(nextChoice))
+    ui:preview(candidate.a,detailed,true)
+    local model=pristine:Clone()
+    local ok,style,rig=pcall(function()
+        local result=Brawler.install(model,candidate.a)
+        local replacement=Rig.new(model,false)
+        replacement:cockpit(first)
+        return result,replacement
+    end)
+    if ok then
+        Mill.rebind(model)
+        shell:Destroy();shell=model;model.Parent=scene
+        rigs[1]=rig;detailed=style;g=candidate;choice=nextChoice
+        play('servo',.23,.97)
+    else
+        model:Destroy()
+        warn('MECHFIGHT | selection failed',style)
+    end
+    busy=false
+    ui:preview(g.a,detailed,false)
 end
 local function stop()
 	if not ready and not g.result then paused=true end
@@ -167,18 +215,18 @@ Input.InputBegan:Connect(function(input,used)
 	if key==K.V then
 		first=not first;rigs[1]:cockpit(first)
 	elseif key==K.Q then tracking=not tracking
-	elseif key==K.Space and ready then reset()
-	elseif key==K.R and (paused or g.result) then reset()
+	elseif key==K.Space and ready then begin()
+	elseif key==K.R and (paused or g.result) then begin()
 	elseif key==K.P and not ready and not g.result then paused=not paused;clear()
 	elseif not paused and not ready and not g.result then
 		if input.UserInputType==T.MouseButton1 then
 			if not held.guard then
-				if melee then punch=true else held.fire=true;held.tap=true end
+				if melee then punch=true;held.saw=g.a.mid==3 else held.fire=true;held.tap=true end
 			end
 		elseif input.UserInputType==T.MouseButton2 then
-			held.guard=true;held.tap=false;punch=false;g.a.queued=0
+			held.guard=true;held.saw=false;held.tap=false;punch=false;g.a.queued=0
 		elseif key==K.F then
-			melee=not melee;changeTime=g.time
+			melee=not melee;changeTime=g.time;held.saw=false;held.cancel=true
 			held.fire=false;held.tap=false;punch=false;g.a.queued=0
 			play('servo',.22,melee and .76 or 1.24)
 		elseif key==K.LeftShift or key==K.RightShift then dash=true
@@ -187,7 +235,7 @@ Input.InputBegan:Connect(function(input,used)
 end)
 Input.InputEnded:Connect(function(input)
 	held[input.KeyCode]=nil
-	if input.UserInputType==T.MouseButton1 then held.fire=false
+	if input.UserInputType==T.MouseButton1 then held.fire=false;held.saw=false
 	elseif input.UserInputType==T.MouseButton2 then held.guard=false end
 end)
 local function key(k) return held[k] and 1 or 0 end
@@ -199,14 +247,36 @@ local function event(e)
 	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
 	local model=rigs[a.id]
 	local k=e.kind
-	if k=='gun' then
+	if k=='launch' then
+        local from=model.muzzle
+        local to=V(e.x,7.7,e.z)
+        local part=fxPart();part.Color=orange;part.Size=V(.36,.36,1.54)
+        table.insert(flights,{part=part,from=from,to=to,start=g.time,duration=e.v})
+        if e.first then
+            flare(from,4);puff(from,6,1.2);play('cannon',.51,.63);shake=.35
+        end
+    elseif k=='blast' then
+        local at=V(e.x,7.7,e.z)
+        sparks(at,16,orange,27);burst(at,dir,orange,2.8);puff(at,5,1.78);flare(at,3)
+        play('shell',.29,.75)
+    elseif k=='pellet' then
+        local from=model.muzzle
+        local to=pos+V(e.x,0,e.z)*e.v
+        local len=(to-from).Magnitude
+        if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.068,.087) end
+        if e.first then
+            play('cannon',.54,.71);burst(from,dir,orange,1.8);puff(from,4,1.3)
+            flare(from,4);shake=.41;kick+=.014
+        end
+        if b or e.v<68 then sparks(to,5,orange,18) end
+    elseif k=='gun' then
 		local to=b and V(b.x,7.8,b.z)-dir*2.8 or pos+dir*e.v
 		local from=model.muzzle
 		local len=(to-from).Magnitude
 		if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.092,.074) end
 		flare(from,2.35);sparks(from,4,orange,8);burst(from,dir,orange,.88);puff(from,2,.67)
 		if b or e.v<219 then sparks(to,8,orange,20);shards(to,2,dir*-1);burst(to,dir,orange,.68) end
-		play('cannon',.28*vol,.9)
+		play('cannon',.28*vol,a.rid==2 and 1.17 or .9)
 		if near then shake=math.max(shake,.14);kick+=.004 end
 	elseif k=='step' then
 		local boot=V(a.x,.34,a.z)+V(cos(a.yaw),0,sin(a.yaw))*(a.steps%2==0 and 2.2 or -2.2)
@@ -218,12 +288,14 @@ local function event(e)
 	elseif k=='wind' then
 		play('servo',.42*vol,.87);play('air',.24*vol,1.31)
 	elseif k=='ram' then
-		if b then
-			local contact=(V(b.x,7.9,b.z)-dir*3.2):Lerp(model.fist,.31)
+		if b and a.mid==3 then
+            sparks(model.fist,19,orange,22);play('ring',.27,1.63);shake=.36;flare(model.fist,2.8)
+        elseif b then
+            local contact=(V(b.x,7.9,b.z)-dir*3.2):Lerp(model.fist,.31)
 			sparks(contact,42,orange,36);flare(contact,6.4);puff(contact,8,1.88)
 			burst(contact,dir,orange,3.3);shards(contact,13,dir*-1)
 			puff(V(b.x,.36,b.z),7,1.78)
-			play('hammer',.79*vol,.82);play('shell',.6*vol,.63)
+			play('hammer',.79*vol,a.mid==2 and .62 or a.mid==4 and .71 or .82);play('shell',.6*vol,.63)
 			shake=1.38;kick=near and -.037 or .078;fovKick=-3
 		else play('air',.39*vol,.84) end
 	elseif k=='hit' or k=='block' or k=='parry' then
@@ -277,7 +349,16 @@ local function camera(dt,d)
 			r.fade=fade
 		end
 	end
-	local amp=shake*(first and .71 or 1)
+	if ready and not first then
+        -- From the front of the spawn pad, leaving the right side for controls.
+        local width=cam.ViewportSize.X/math.max(1,cam.ViewportSize.Y)
+        local zoom=math.max(1,1.56/width)
+        local view=CFrame.lookAt(V(a.x+11*zoom,11.6,a.z-21*zoom),V(a.x,6.8,a.z))
+        cam.CFrame=view*C(3.85*math.max(width,1.56)*zoom,0,0)
+        cam.Focus=C(a.x,7,a.z);cam.FieldOfView=45
+        return
+    end
+    local amp=shake*(first and .71 or 1)
 	cam.CFrame=CFrame.lookAt(at,focus)*A(kick+amp*.014*sin(clock*92),amp*.011*sin(clock*121),amp*.017*sin(clock*67))
 	cam.Focus=C(focus)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
@@ -301,10 +382,10 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 				yaw=Combat.wrap(g.a.yaw+clamp(delta,-Combat.dt*3.85,Combat.dt*3.85))
 			end
 			u.fire=not melee and (held.fire or held.tap) and not held.guard
-			u.yaw=yaw;u.punch=punch;u.dash=dash
+			u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash
 			local canConsume=g.stop<=0
 			Combat.step(g,u)
-			if canConsume then held.tap=false;punch=false;dash=false end
+			if canConsume then held.cancel=false;held.tap=false;punch=false;dash=false end
 		end
 	end
 	if g.result then ko+=dt end
@@ -323,9 +404,22 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 	end
 	for _,e in g.events do event(e) end
 	table.clear(g.events);animateFX(dt)
+    for i=#flights,1,-1 do
+        local f=flights[i]
+        local t=(g.time-f.start)/f.duration
+        if t>=1 or g.result then
+            f.part:Destroy();table.remove(flights,i)
+        else
+            local at=f.from:Lerp(f.to,t)+V(0,7*sin(math.pi*t),0)
+            f.part.CFrame=CFrame.lookAt(at,f.to)
+            f.part.Transparency=0
+        end
+    end
 	local d,angle=Combat.relative(g.a,g.b)
 	camera(dt,d)
 	local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
-	if melee then clearShot=d<=16.4 and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
+	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
+    clearShot=clearShot and d<=g.a.gun.reach
+    if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
 	ui:update(g,d,first,tracking,ready,paused,dt,clearShot,g.time,melee,changeTime,detailed)
 end)

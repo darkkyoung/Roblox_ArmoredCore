@@ -6,7 +6,7 @@ import numpy as np
 from math import sin,cos,pi,radians
 root=Path.cwd()
 import sys
-out=root/('build' if '--no-render' in sys.argv else 'models');out.mkdir(exist_ok=True)
+out=root/'build';out.mkdir(exist_ok=True)
 build=root/'build';build.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
@@ -269,96 +269,137 @@ for i in range(4):
     box(steel,(x,.16,-1.46),(.69,1.71,1.09),.16)
     box(black,(x,-.69,-1.16),(.68,.99,1.1),.13)
 box(steel,(-1.35,-.39,-.66),(.96,1.43,1.56),.21,(0,0,-32))
-objects=[]
-total=0
-for limb,meshes in parts.items():
-    coords=[];faces=[];uv=[]
-    for mesh in meshes:
-        mesh.verts.index_update();mesh.normal_update()
-        offset=len(coords);coords.extend([v.co.copy() for v in mesh.verts])
-        for f in mesh.faces:
-            m=f.material_index; axis=max(range(3),key=lambda j:abs(f.normal[j]))
-            u,v=[j for j in range(3) if j!=axis]
-            if axis==0:u,v=2,1
-            points=[l.vert.co for l in f.loops]
-            def norm(j):
-                a=[p[j] for p in points]
-                return [(k-min(a))/max(.01,max(a)-min(a)) for k in a]
-            centre=f.calc_center_median()
-            stencil=(limb in ('ArmL','ArmR') and m==paint and f.normal.z>.99 and f.calc_area()>1.6)
-            bevel=f.calc_area()<.35 or abs(f.normal[axis])<.87
-            for x,y in zip(norm(u),norm(v)):
-                # Keep broad abrasions off chamfers. Joint skins use the deep edges of the tile.
-                tx,ty=.031+.938*x,.031+.938*(1-y)
-                slot=m
-                if m==amber:tx=.017+x*.03
-                elif stencil:
-                    slot=amber
-                    tx=.09+.87*x
-                elif m in (black,steel,chrome) and limb.startswith(('Arm','Shin','Thigh')) and axis==0:
-                    tx=.19+.62*x
-                    ty=.035+.325*(1-y) if centre.y<0 else .648+.316*(1-y)
-                elif bevel and m in (paint,oxide,ivory):
-                    tx=.15+.70*x
-                    ty=(.18 if f.normal.y>=0 else .80)+.14*(1-y)
-                elif m in (paint,oxide) and f.normal.y<-.7:
-                    ty=.88+.09*(1-y)
-                elif limb.endswith('L') or limb=='Gun':
-                    tx=1-tx
-                uv.append(((slot%4+tx)/4,1-(slot//4+ty)/2))
-            faces.append([l.vert.index+offset for l in f.loops])
-        mesh.free()
-    data=bpy.data.meshes.new(limb);data.from_pydata([swap@p for p in coords],[],faces);data.update()
-    layer=data.uv_layers.new()
-    for l,p in zip(layer.data,uv):l.uv=p
-    data.materials.append(mat)
-    obj=bpy.data.objects.new(limb,data);scene.collection.objects.link(obj)
-    obj.location=swap@V(origins[limb]);objects.append(obj)
-    if limb.startswith(('Shin','Thigh')):
-        a=-1 if limb.endswith('L') else 1
-        knee=V((a*2.045,3.62,-math.sqrt(3.22**2-2.62**2-.175**2)))
-        hip=V((a*1.87,6.24,0));foot=V((a*2.22,1,0))
-        u,v=(hip,knee) if limb.startswith('Thigh') else (knee,foot)
-        obj.location=swap@u
-        z=(swap@(u-v)).normalized()
-        x=V((0,1,0)).cross(z).normalized()
-        obj.rotation_euler=Matrix([x,z.cross(x),z]).transposed().to_euler()
-    data.calc_loop_triangles();total+=len(data.loop_triangles)
-    lo=np.min(np.array(coords),axis=0);hi=np.max(np.array(coords),axis=0)
-    center=(lo+hi)*.5
-    buf=bytearray(struct.pack('<HH6f',len(coords),len(data.loop_triangles),*center,*(hi-lo)))
-    for p in coords:buf.extend(struct.pack('<3h',*[round((p[k]-center[k])*4096) for k in range(3)]))
-    for tri in data.loop_triangles:
-        assert tri.area>.000001
-        for i in tri.loops:
-            # Match the glTF exporter's float32 V flip at exact half-texel ties.
-            u,v=layer.data[i].uv
-            v=float(np.float32(1-v))
-            buf.extend(struct.pack('<HBB',data.loops[i].vertex_index,round(u*255),round(v*255)))
-    module(limb,'"'+pack(buf)+'"')
-    print(limb,len(coords),len(data.loop_triangles))
-print('Triangles',total)
-(build/'proxy.json').write_text(json.dumps(proxy))
-# Save editable rigid segments with their pivots and packed textures before staging the photo.
-for obj in objects:obj.select_set(True)
-bpy.context.view_layer.objects.active=objects[0]
-bpy.ops.export_scene.gltf(filepath=str(out/'D07.glb'),export_format='GLB',use_selection=True)
+baseParts=parts;baseOrigins=origins;baseProxy=proxy
+body=list(baseParts)[:10]
+exec((root/'tools/modules04.py').read_text())
+stats={}
+def prefix(n):
+    pre=('M0'+str(mid) if n in ('Drive','Ram') else 'R0'+str(rid) if n in ('Gun','Rotor') else code)
+    return n if pre in ('D07','M01','R01') else pre+'_'+n
+for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S14',4,4)]):
+    parts={};origins={};proxy={}
+    chassis(code);weapons(mid,rid)
+    objects=[]
+    total=0
+    for limb,meshes in parts.items():
+        coords=[];faces=[];uv=[]
+        for mesh in meshes:
+            mesh.verts.index_update();mesh.normal_update()
+            offset=len(coords);coords.extend([v.co.copy() for v in mesh.verts])
+            for f in mesh.faces:
+                m=f.material_index; axis=max(range(3),key=lambda j:abs(f.normal[j]))
+                u,v=[j for j in range(3) if j!=axis]
+                if axis==0:u,v=2,1
+                points=[l.vert.co for l in f.loops]
+                def norm(j):
+                    a=[p[j] for p in points]
+                    return [(k-min(a))/max(.01,max(a)-min(a)) for k in a]
+                centre=f.calc_center_median()
+                stencil=(code=="D07" and limb in ('ArmL','ArmR') and m==paint and f.normal.z>.99 and f.calc_area()>1.6)
+                bevel=f.calc_area()<.35 or abs(f.normal[axis])<.87
+                for x,y in zip(norm(u),norm(v)):
+                    # Keep broad abrasions off chamfers. Joint skins use the deep edges of the tile.
+                    tx,ty=.031+.938*x,.031+.938*(1-y)
+                    slot=m
+                    if m==amber:tx=.017+x*.03
+                    elif stencil:
+                        slot=amber
+                        tx=.09+.87*x
+                    elif m in (black,steel,chrome) and limb.startswith(('Arm','Shin','Thigh')) and axis==0:
+                        tx=.19+.62*x
+                        ty=.035+.325*(1-y) if centre.y<0 else .648+.316*(1-y)
+                    elif bevel and m in (paint,oxide,ivory):
+                        tx=.15+.70*x
+                        ty=(.18 if f.normal.y>=0 else .80)+.14*(1-y)
+                    elif m in (paint,oxide) and f.normal.y<-.7:
+                        ty=.88+.09*(1-y)
+                    elif limb.endswith('L') or limb=='Gun':
+                        tx=1-tx
+                    uv.append(((slot%4+tx)/4,1-(slot//4+ty)/2))
+                faces.append([l.vert.index+offset for l in f.loops])
+            mesh.free()
+        data=bpy.data.meshes.new(limb);data.from_pydata([swap@p for p in coords],[],faces);data.update()
+        layer=data.uv_layers.new()
+        for l,p in zip(layer.data,uv):l.uv=p
+        data.materials.append(mat)
+        obj=bpy.data.objects.new(limb,data);scene.collection.objects.link(obj)
+        obj.location=swap@V(origins[limb]);objects.append(obj)
+        if limb.startswith(('Shin','Thigh')):
+            a=-1 if limb.endswith('L') else 1
+            knee=V((a*2.045,3.62,-math.sqrt(3.22**2-2.62**2-.175**2)))
+            hip=V((a*1.87,6.24,0));foot=V((a*2.22,1,0))
+            u,v=(hip,knee) if limb.startswith('Thigh') else (knee,foot)
+            obj.location=swap@u
+            z=(swap@(u-v)).normalized()
+            x=V((0,1,0)).cross(z).normalized()
+            obj.rotation_euler=Matrix([x,z.cross(x),z]).transposed().to_euler()
+        data.calc_loop_triangles();total+=len(data.loop_triangles)
+        lo=np.min(np.array(coords),axis=0);hi=np.max(np.array(coords),axis=0)
+        center=(lo+hi)*.5
+        buf=bytearray(struct.pack('<HH6f',len(coords),len(data.loop_triangles),*center,*(hi-lo)))
+        for p in coords:buf.extend(struct.pack('<3h',*[round((p[k]-center[k])*4096) for k in range(3)]))
+        for tri in data.loop_triangles:
+            assert tri.area>.000001
+            for i in tri.loops:
+                # Match the glTF exporter's float32 V flip at exact half-texel ties.
+                u,v=layer.data[i].uv
+                v=float(np.float32(1-v))
+                buf.extend(struct.pack('<HBB',data.loops[i].vertex_index,round(u*255),round(v*255)))
+        key=prefix(limb)
+        module(key,'"'+pack(buf)+'"')
+        print(limb,len(coords),len(data.loop_triangles))
+
+    print(code,total)
+    stats[code]=total
+    if code=='D07':
+        (build/'proxy.json').write_text(json.dumps(proxy))
+        bpy.ops.object.select_all(action='DESELECT')
+        for obj in objects:obj.select_set(True)
+        bpy.context.view_layer.objects.active=objects[0]
+        bpy.ops.export_scene.gltf(filepath=str(build/'D07.glb'),export_format='GLB',use_selection=True)
+    col=bpy.data.collections.new(f'{code} · M0{mid} / R0{rid}')
+    scene.collection.children.link(col)
+    for obj in objects:
+        n=obj.name
+        obj.name=prefix(n);obj.data.name=prefix(n)
+        col.objects.link(obj);scene.collection.objects.unlink(obj)
+        if n==prefix(n):obj.name=code+'_'+n;obj.data.name=obj.name
+        obj.location.x+=(1.5-column)*17
+        if n in ['Gun','Rotor','Ram','Drive']:
+            # Lower the forearms slightly in the presentation stance.
+            pivot=V(((1.5-column)*17+(-4.12 if n in ('Gun','Rotor') else 4.12),0,6.9))
+            rot=Matrix.Rotation(-.49,3,'X')
+            obj.location=pivot+rot@(obj.location-pivot);obj.rotation_euler=rot.to_euler()
+    if code!='D07':
+        for n,p in proxy.items():
+            rows=[]
+            for color,c,d,R,cy,lit in p:
+                rows.append('{'+','.join([json.dumps(color)]+[str(round(q,5)) for q in c+d+R]+[str(int(cy)),str(int(lit))])+'}')
+            module('Shell_'+prefix(n),'{'+','.join(rows)+'}')
 bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(out/'D07.blend'),compress=True)
-if "--no-render" not in sys.argv:
+bpy.ops.object.select_all(action='DESELECT')
+bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/Mechfight-v0.4.blend'),compress=True)
+if '--no-render' not in sys.argv:
+    bpy.context.view_layer.update()
+    for col in scene.collection.children:
+        for obj in col.objects:
+            anchor=V((round(obj.location.x/17-.5)*17+8.5,0,0))
+            obj.matrix_world=Matrix.Translation(anchor)@Matrix.Rotation(.48,4,'Z')@Matrix.Translation(-anchor)@obj.matrix_world
     scene.render.engine='CYCLES';scene.cycles.samples=64;scene.cycles.use_denoising=False;scene.cycles.max_bounces=3
-    scene.render.resolution_x=1000;scene.render.resolution_y=1080;scene.render.resolution_percentage=100
-    scene.world=bpy.data.worlds.new('Hangar');scene.world.use_nodes=True
-    scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.21,.24,.31,1)
+    scene.render.resolution_x=2048;scene.render.resolution_y=650;scene.render.resolution_percentage=100
+    scene.world=bpy.data.worlds.new('Mill');scene.world.use_nodes=True
+    scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.29,.32,.4,1)
     scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast'
-    bpy.ops.mesh.primitive_plane_add(size=400,location=(0,0,-.014))
-    floor=bpy.data.materials.new('Floor');floor.diffuse_color=(.085,.105,.13,1);bpy.context.object.data.materials.append(floor)
-    def aim(obj,tgt=(0,0,6.2)):obj.rotation_euler=(V(tgt)-obj.location).to_track_quat('-Z','Y').to_euler()
-    for loc,power,size,color in [((6,8,20),2400,9,(1,.84,.71)),((-9,3,11),1500,8,(.68,.82,1)),((4,-9,14),3400,6,(.78,.89,1)),((-8,-7,7),880,6,(1,.45,.21))]:
-        bpy.ops.object.light_add(type='AREA',location=loc);o=bpy.context.object;aim(o);o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.data.color=color
-    bpy.ops.object.camera_add();cam=bpy.context.object;scene.camera=cam
-    cam.data.type='ORTHO';cam.data.ortho_scale=17.6
-    scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quality=92
-    for name,loc in [('D07',(-14,29,14)),('D07-back',(15,-31,15))]:
-        cam.location=loc;aim(cam,(0,.94,6.15));scene.render.filepath=str(root/'docs'/(name+'.jpg'))
-        bpy.ops.render.render(write_still=True)
+    bpy.ops.mesh.primitive_plane_add(size=1000,location=(0,0,-.014))
+    floor=bpy.data.materials.new('Floor');floor.diffuse_color=(.075,.09,.118,1);bpy.context.object.data.materials.append(floor)
+    for x in [-25.5,-8.5,8.5,25.5]:
+        for dx,y,z,power,size,color in [(6,9,17,2200,9,(1,.84,.71)),(-7,4,11,980,8,(.68,.82,1)),(3,-8,14,2700,6,(.78,.89,1))]:
+            bpy.ops.object.light_add(type='AREA',location=(x+dx,y,z));o=bpy.context.object
+            o.rotation_euler=(V((x,0,6))-o.location).to_track_quat('-Z','Y').to_euler()
+            o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.data.color=color
+    bpy.ops.object.camera_add(location=(0,90,24));cam=bpy.context.object;scene.camera=cam
+    cam.rotation_euler=(V((0,1,6.4))-cam.location).to_track_quat('-Z','Y').to_euler()
+    cam.data.type='ORTHO';cam.data.ortho_scale=70
+    scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quality=93
+    scene.render.filepath=str(root/'docs/Mechfight-v0.4.jpg')
+    bpy.ops.render.render(write_still=True)

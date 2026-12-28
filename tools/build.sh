@@ -3,15 +3,17 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p dist build
 blender -b -t 7 --python-exit-code 1 -P tools/brawler.py -- --no-render
+blender -b models/Mechfight-v0.4.blend --python-exit-code 1 -P tests/blend04.py
 python3 tools/foundry.py
 python3 tools/studio_model.py
 for f in src/*.luau tests/*.luau build/Enamel.luau build/Strip*.luau; do luau-compile "$f" >/dev/null; done
 luau tests/duel.luau
 luau tests/routes.luau
-rojo build -o dist/Mechfight-v0.3.3.rbxl
+rojo build -o dist/Mechfight-v0.4.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
 python3 tests/asset.py
+luau tests/arsenal.luau
 python3 tests/smoke.py
 luau build/mock.luau
 luau build/budget.luau

@@ -100,13 +100,15 @@ function Rig:draw(m,delta,ko,staging)
 		if side==-1 then
 			local gun=base*C(0,.24+guard*.6,recoil*.49)*A(.075+.075*recoil+.54*guard-.84*dead,-.052-guard*.36,0)
 			self:pose('Gun',gun)
-			self:pose('Rotor',gun*C(0,0,-3.17)*A(0,0,m.spin))
-			self.muzzle=(gun*C(0,0,-7.42)).Position
+			self:pose('Rotor',gun*C(0,0,-3.17)*A(0,0,(not m.rid or m.rid==1) and m.spin or 0))
+			self.muzzle=(gun*C(0,0,-(m.gun and m.gun.tip or 7.42))).Position
 		else
 			local drive=base*C(-guard*.86,.12+wind*.86+slam*.66,wind*.48)*A(.045+.19*wind+guard*.8-.91*dead,.1+.22*slam+.49*guard,0)
-			self:pose('Drive',drive)
+			if m.mid==2 then drive=drive*C(0,wind*1.35,0)*A(.71*wind-.12*slam,0,0) end
+            self:pose('Drive',drive)
 			local ram=drive*C(0,0,-5-4.64*slam+wind*.83)
-			self:pose('Ram',ram)
+			if m.mid==3 then ram=drive*C(0,0,-5.4-1.05*slam)*A(-m.spin*4,0,0) end
+            self:pose('Ram',ram)
 			self.fist=(ram*C(0,0,-2)).Position
 		end
 	end

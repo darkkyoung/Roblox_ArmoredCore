@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.3.3.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.4.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -63,11 +63,11 @@ def inspect(place):
 
 sources,instances,current=inspect(place)
 old,_,legacy=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
-previous,_,baseline=inspect(Path('dist/Mechfight-v0.3.2.rbxl').read_bytes())
-for name in ("Pilot.client","Combat","Rig","Audio","Solo.server"):
+previous,_,baseline=inspect(Path('dist/Mechfight-v0.3.3.rbxl').read_bytes())
+for name in ("Audio","Solo.server"):
     source=Path("src",name+".luau").read_bytes()
     assert source in previous and source in sources,name
-print("PASS v0.3.2 byte-identical input, camera, combat, rig, sound and server")
+print("PASS v0.3.3 byte-identical sound and server")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
 Path('build/legacy-enamel.luau').write_bytes(legacy[b'Enamel'])
 import json
@@ -83,7 +83,17 @@ assets=list(json.loads(Path('build/proxy.json').read_text()))
 assert len(assets)==14
 for k in assets:
     assert geometry(baseline[k.encode()])==geometry(current[k.encode()]),k
-assets+=['Enamel','Strip1','Strip2','Strip3','Strip4']
+Path('build/OldCombat.luau').write_bytes(baseline[b'Combat'])
+extra=[k.decode() for k in current if b'_' in k]
+assert len(extra)==84,len(extra)
+for k in extra:
+    if not k.startswith('Shell_'):
+        geometry(current[k.encode()])
+        assert ('Shell_'+k) in extra
+for k in assets:
+    assert baseline[k.encode()]==current[k.encode()]
+assets+=extra
+assets+=['Enamel' ,'Strip1','Strip2','Strip3','Strip4']
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
 assert len(xml.findall('.//Item'))==instances
@@ -106,6 +116,7 @@ print('SHA256',hashlib.sha256(place).hexdigest())
 def prop(item,name):
     return item.findtext(f'Properties/*[@name="{name}"]')
 lighting=children(xml)['Lighting']
+assert prop(lighting,'Technology')=='4'
 assert prop(lighting,'LightingStyle')=='0' and prop(lighting,'PrioritizeLightingQuality')=='true'
 assert prop(lighting,'GlobalShadows')=='true' and prop(lighting,'TimeOfDay')=='14:12:00'
 lights=scene.findall('.//Item[@class="SurfaceLight"]')
@@ -121,4 +132,4 @@ for panel in scene.findall('.//Item[@class="Part"]'):
             assert x*float(panel.findtext('Properties/CoordinateFrame/R01'))>0
             assert float(prop(lamp,'Brightness'))<=1.92
             assert (prop(lamp,'Shadows')=='true')==(name=='Skylight')
-print('PASS 14 unchanged meshes apart from UVs, Realistic, 3 shadow keys, 3 fills, 2 inward pours')
+print('PASS 14 original and 42 new mesh streams, Realistic, 3 shadow keys, 3 fills, 2 inward pours')

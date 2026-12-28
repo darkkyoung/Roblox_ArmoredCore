@@ -4,14 +4,41 @@ local sin,cos,sqrt,abs,clamp = math.sin,math.cos,math.sqrt,math.abs,math.clamp
 for _,x in {-40,40} do
 	for _,z in {-29,29} do table.insert(C.covers,{x=x,z=z}) end
 end
+-- Same motor, acceleration, turn rates and collision hull for every chassis.
+C.frames={
+ {code='L03',name='SWIFT',label='경량형',hp=820,regen=23,cool=21,info='장갑 820   ·   추력 회복 빠름'},
+ {code='D07',name='FOUNDRY',label='균형형',hp=1000,regen=16,cool=21,info='장갑 1000   ·   표준형'},
+ {code='H09',name='ANVIL',label='중량형',hp=1260,regen=12,cool=18,info='장갑 1260   ·   추력 회복 느림'},
+ {code='S14',name='KILN',label='화력지원형',hp=920,regen=14,cool=31,info='장갑 920   ·   고속 냉각'},
+}
+C.tools={
+ {label='유압 펀치',info='기본 강타   ·   균형 잡힌 반동',wind=.27,cd=1.04,heat=13,dmg=236,force=76,drain=19,reach=16.4},
+ {label='중공업 해머',info='내려치기   ·   가드 압박',wind=.49,cd=1.61,heat=24,dmg=345,force=92,drain=52,reach=16.7},
+ {label='회전 절단기',info='누르는 동안 연속 절단   ·   고발열',wind=.14,cd=.58,heat=11,dmg=54,force=9,drain=6,reach=16},
+ {label='유압 충격기',info='전진 타격   ·   강한 넉백',wind=.36,cd=1.46,heat=22,dmg=260,force=132,drain=27,reach=18.5},
+}
+C.guns={
+ {label='회전 기관포',info='지속 연사   ·   발열 주의',cd=.098,heat=7.7,dmg=19,reach=220,tip=7.42},
+ {label='중형 캐논',info='3점사   ·   중거리 집중 사격',cd=.69,heat=8,dmg=41,reach=180,tip=7.76},
+ {label='산탄포',info='7갈래 확산   ·   근거리 특화',cd=.85,heat=27,dmg=29,reach=68,tip=6.72},
+ {label='일제 발사기',info='4발 일제 사격   ·   지연 폭발',cd=1.56,heat=39,dmg=62,reach=156,tip=6.4},
+}
 local function mech(id,z,yaw)
 	return {id=id,x=0,z=z,yaw=yaw,vx=0,vz=0,kx=0,kz=0,hp=1000,heat=0,energy=100,hot=false,
 		stun=0,guard=false,guardTime=0,dash=0,boostCD=0,gunCD=0,punchCD=0,punch=0,
 		charge=id==1 and .27 or .54,flash=0,hurt=0,hit=0,spin=0,walk=0,steps=0,
 		queued=0}
 end
-function C.new()
-	return {a=mech(1,48,0),b=mech(2,-48,math.pi),time=0,stop=0,events={},result=nil}
+function C.new(frame,tool,gun)
+ local a=mech(1,48,0)
+ a.frame=C.frames[frame or 2]
+ a.tool=C.tools[tool or 1]
+ a.gun=C.guns[gun or 1]
+ a.hp=a.frame.hp
+ a.charge=a.tool.wind
+ a.mid=tool or 1
+ a.rid=gun or 1
+ return {a=a,salvos={},b=mech(2,-48,math.pi),time=0,stop=0,events={},result=nil}
 end
 function C.wrap(t) return math.atan2(sin(t),cos(t)) end
 function C.relative(a,b)
@@ -99,14 +126,17 @@ local function update(g,a,u,h)
 	for _,k in timers do a[k]=math.max(0,a[k]-h) end
 	a.yaw=u.yaw or a.yaw
 	if u.punch then a.queued=.135 end
-	a.heat=math.max(0,a.heat-h*(a.gunCD>0 and 1 or 21))
+	a.heat=math.max(0,a.heat-h*(a.gunCD>0 and 1 or (a.frame and a.frame.cool or 21)))
 	if a.heat<=32 then a.hot=false end
-	if a.dash<=0 then a.energy=math.min(100,a.energy+h*(a.guard and 0 or 16)) end
+	if a.dash<=0 then a.energy=math.min(100,a.energy+h*(a.guard and 0 or (a.frame and a.frame.regen or 16))) end
 	local x,z=u.x or 0,u.z or 0
 	local n=math.max(1,sqrt(x*x+z*z));x/=n;z/=n
 	local fx,fz=sin(a.yaw),-cos(a.yaw)
 	local dx,dz=-fz*x+fx*z,fx*x+fz*z
-	local ready=a.stun<=0 and a.punch<=0 and a.dash<=0
+	if a.burst and (u.guard or u.dash or u.punch or u.cancel or a.hot or a.stun>0) then
+        a.burst=nil;a.gunCD=a.gun.cd
+    end
+    local ready=a.stun<=0 and a.punch<=0 and a.dash<=0
 	a.guard=ready and u.guard==true and a.energy>1
 	a.guardTime=a.guard and a.guardTime+h or 0
 	if a.guard then
@@ -117,11 +147,16 @@ local function update(g,a,u,h)
 			a.vx,a.vz=dx*59,dz*59;a.dash=.19;a.boostCD=1.12;a.energy-=34
 			emit(g,'dash',a)
 		elseif a.queued>0 and a.punchCD<=0 and not a.hot then
-			a.punch=a.charge+.38;a.punchCD=a.id==1 and 1.04 or 1.72;a.queued=0
+			a.punch=a.charge+.38;a.punchCD=a.id==1 and a.tool.cd or 1.72;a.queued=0
 
 			emit(g,'wind',a)
-		elseif u.fire and a.gunCD<=0 and not a.hot then
-			a.gunCD=a.id==1 and .098 or .19;a.flash=.066;a.heat=math.min(100,a.heat+7.7)
+		elseif (u.fire or a.burst) and a.gunCD<=0 and not a.hot then
+			a.gunCD=a.gun and a.gun.cd or .19
+            if a.rid==2 then
+                a.burst=(a.burst or 3)-1
+                if a.burst>0 then a.gunCD=.083 else a.burst=nil end
+            end
+            a.flash=.066;a.heat=math.min(100,a.heat+(a.gun and a.gun.heat or 7.7))
 			a.shot=true
 			if a.heat>=100 then a.hot=true;emit(g,'hot',a) end
 		end
@@ -130,9 +165,13 @@ local function update(g,a,u,h)
 		local old=a.punch
 		a.punch=math.max(0,old-h)
 		if old>.38 and a.punch<=.38 then
-			a.slam=true;a.heat=math.min(100,a.heat+13)
+			a.slam=true;a.heat=math.min(100,a.heat+(a.tool and a.tool.heat or 13))
 			if a.heat>=100 then a.hot=true end
-			a.kx+=fx*22;a.kz+=fz*22
+			local push=a.mid==4 and 52 or a.mid==3 and 8 or 22
+            a.kx+=fx*push;a.kz+=fz*push
+        elseif a.mid==3 and not a.hot and ((old>.26 and a.punch<=.26) or (old>.14 and a.punch<=.14)) then
+            a.slam=true;a.heat=math.min(100,a.heat+a.tool.heat)
+            if a.heat>=100 then a.hot=true end
 		end
 	end
 	if a.dash<=0 then
@@ -151,24 +190,14 @@ local function update(g,a,u,h)
 	if steps>a.steps then emit(g,'step',a);a.steps=steps end
 	a.spin+=h*(a.gunCD>0 and 27 or 1)
 end
-local function strike(g,a,b)
-	if not (a.shot or a.slam) then return end
-	local melee=a.slam==true
-	a.shot,a.slam=false,false
-	local d,ang=C.relative(a,b)
-	local dx,dz=sin(a.yaw),-cos(a.yaw)
-	local reach=melee and 16.4 or 220
-	local aim=melee and abs(ang)<.83 or (not melee and abs(ang)<1.5 and abs(sin(ang)*d)<4.1)
-	local dist=C.trace(a.x,a.z,dx*reach,dz*reach,0)*reach
-	local landed=aim and d<=reach and d-3<dist and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
-	emit(g,melee and 'ram' or 'gun',a,landed and b or nil,dist)
-	if not landed then return end
-	local _,facing=C.relative(b,a)
+local function impact(g,a,b,melee,dx,dz,amount)
+    local saw=melee and a.mid==3
+    local _,facing=C.relative(b,a)
 	local block=b.guard and abs(facing)<1.16
 	local perfect=block and melee and b.guardTime<.18
-	local damage=melee and (a.id==1 and 236 or 172) or (a.id==1 and 19 or 14)
+	local damage=amount or (melee and (a.tool and a.tool.dmg or 172) or (a.gun and a.gun.dmg or 14))
 	if block then
-		b.energy=math.max(0,b.energy-(melee and 19 or 2))
+		b.energy=math.max(0,b.energy-(melee and (a.tool and a.tool.drain or 19) or 2))
 		damage=perfect and 0 or math.floor(damage*.2)
 		if b.energy<=0 then b.stun=.61;b.guard=false end
 	end
@@ -176,15 +205,67 @@ local function strike(g,a,b)
 	b.hurt=block and .045 or (melee and .32 or .085)
 	a.hit=melee and .23 or .12
 	if melee then
-		g.stop=block and .048 or .078
-		if perfect then a.stun=.67;a.kx=-dx*58;a.kz=-dz*58
-		elseif not block then b.stun=.39;b.punch=0 end
-		local force=block and 18 or 76
+		g.stop=saw and .017 or (block and .048 or .078)
+		if perfect then if saw then a.punch=0 end;a.stun=.67;a.kx=-dx*58;a.kz=-dz*58
+		elseif not block then b.stun=saw and .065 or .39;b.punch=0 end
+		local force=block and 18 or (a.tool and a.tool.force or 76)
 		b.kx+=dx*force;b.kz+=dz*force
 	else
 		b.kx+=dx*1.55;b.kz+=dz*1.55
 	end
 	emit(g,perfect and 'parry' or (block and 'block' or 'hit'),a,b,damage)
+end
+local function strike(g,a,b)
+    if not (a.shot or a.slam) then return end
+    local melee=a.slam==true
+    a.shot,a.slam=false,false
+    local d,ang=C.relative(a,b)
+    local dx,dz=sin(a.yaw),-cos(a.yaw)
+    local reach=melee and (a.tool and a.tool.reach or 16.4) or (a.gun and a.gun.reach or 220)
+    local clear=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
+    if not melee and a.rid==3 then
+        local hits=0
+        for i=-3,3 do
+            local angle=a.yaw+i*.073
+            local x,z=sin(angle),-cos(angle)
+            local dist=C.trace(a.x,a.z,x*reach,z*reach,0)*reach
+            local hit=clear and d<=reach and d-3<dist and abs(ang-i*.073)<1.5 and abs(sin(ang-i*.073)*d)<4.1
+            if hit then hits+=1 end
+            table.insert(g.events,{kind='pellet',a=a,b=hit and b or nil,x=x,z=z,v=hit and d-2 or dist,first=i==-3})
+        end
+        if hits>0 then impact(g,a,b,false,dx,dz,hits*a.gun.dmg) end
+        return
+    end
+    if not melee and a.rid==4 then
+        local length=math.min(reach,d)
+        for j=-3,3,2 do
+            local x,z=dx*length-dz*j,dz*length+dx*j
+            local t=C.trace(a.x,a.z,x,z,0)
+            local shot={x=a.x+x*t,z=a.z+z*t,a=a,b=b,dx=dx,dz=dz,life=.12+length*t/184+(j+3)*.017,blocked=t<1}
+            table.insert(g.salvos,shot)
+            table.insert(g.events,{kind='launch',a=a,x=shot.x,z=shot.z,v=shot.life,first=j==-3})
+        end
+        return
+    end
+    local aim=melee and abs(ang)<.83 or (not melee and abs(ang)<1.5 and abs(sin(ang)*d)<4.1)
+    local dist=C.trace(a.x,a.z,dx*reach,dz*reach,0)*reach
+    local landed=aim and d<=reach and d-3<dist and clear
+    emit(g,melee and 'ram' or 'gun',a,landed and b or nil,dist)
+    if landed then impact(g,a,b,melee,dx,dz) end
+end
+local function fly(g,h)
+    for i=#g.salvos,1,-1 do
+        local p=g.salvos[i]
+        p.life-=h
+        if p.life>0 then continue end
+        table.remove(g.salvos,i)
+        local b=p.b
+        local x,z=b.x-p.x,b.z-p.z
+        table.insert(g.events,{kind='blast',a=p.a,x=p.x,z=p.z})
+        if not p.blocked and x*x+z*z<=8*8 and C.trace(p.x,p.z,x,z,0)==1 then
+            impact(g,p.a,b,false,p.dx,p.dz)
+        end
+    end
 end
 function C.step(g,u)
 	if g.result then return end
@@ -194,7 +275,7 @@ function C.step(g,u)
 	local a,b=g.a,g.b
 	local bot=ai(g,b,a,h)
 	update(g,a,u,h);update(g,b,bot,h)
-	separate(a,b);strike(g,a,b);strike(g,b,a)
+	separate(a,b);strike(g,a,b);strike(g,b,a);fly(g,h)
 	if a.hp<=0 or b.hp<=0 then
 		g.result=a.hp==b.hp and 'DRAW' or (a.hp>0 and 'WIN' or 'LOSS')
 		emit(g,'ko',a.hp<=0 and a or b)

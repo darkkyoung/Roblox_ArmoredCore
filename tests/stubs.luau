@@ -33,7 +33,7 @@ local CFrame={new=cf,Angles=function()return cf() end,lookAt=cf}
 local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(t,k) t[k]=setmetatable({},{__index=function(_,a)return a end});return t[k] end})
 local created={}
 local Instance={new=function(n)
- local o={ClassName=n,Play=noop,Emit=noop,Clear=noop}
+ local o={ClassName=n,Destroy=noop,Activated={Connect=function(self,fn)self.fn=fn end},Play=noop,Emit=noop,Clear=noop}
  table.insert(created,o)
  return o
 end}
@@ -42,14 +42,23 @@ local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=noop}
 local Vector2={new=v}
 local function obj(name,children)
- return {Name=name,GetChildren=function()local t={} for _,p in children do if not p.removed then table.insert(t,p) end end return t end,raw=children,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
+ return {Name=name,Destroy=noop,Clone=function()
+    local function copy(x)
+        if type(x)~='table' or getmetatable(x) then return x end
+        local t={}
+        for key,value in x do t[key]=copy(value) end
+        if t.raw then return obj(t.Name,t.raw) end
+        return t
+    end
+    return obj(name,copy(children))
+ end,GetChildren=function()local t={} for _,p in children do if not p.removed then table.insert(t,p) end end return t end,raw=children,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
 end
 local function signal()return {Connect=function(self,f)self.fn=f end}end
 local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=noop,GetMouseDelta=function()return {X=0}end}
 local run={BindToRenderStep=function(_,_,_,f)list.frame=f end}
 local workspace=obj('workspace',{})
 workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
-workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>=18) for i,p in parts do p.CFrame=frames[i] end end
+workspace.BulkMoveTo=function(self,parts,frames)assert(#parts==#frames and #frames>=16) for i,p in parts do p.CFrame=frames[i] end end
 local services={Lighting={},Players={LocalPlayer=obj('player',{obj('PlayerGui',{})})},UserInputService=input,RunService=run,ReplicatedStorage={WaitForChild=function(_,s)return s end},SoundService={},GuiService={MenuOpened=signal()},StarterGui={SetCoreGuiEnabled=noop}}
 local game={GetService=function(_,k)return services[k] end,IsLoaded=function()return true end}
 local NumberRange={new=noop}

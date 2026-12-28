@@ -20,7 +20,7 @@ end
 local function part(material)
  local p={material=material}
  function p:IsA(name)return name=='MeshPart' end
- function p:Clone()return part(self.material:Clone())end
+ function p:Clone()return part(self.material and self.material:Clone())end
  function p:Destroy()discarded+=1 end
  function p:GetChildren()return {self.material}end
  function p:FindFirstChildOfClass(name)assert(name=='SurfaceAppearance');return self.material end

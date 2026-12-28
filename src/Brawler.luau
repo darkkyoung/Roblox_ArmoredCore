@@ -88,8 +88,14 @@ local function bake(images,w)
 	end
 	images[4]:WritePixelsBuffer(Vector2.zero,size,pixels)
 end
-local function geometry(limb)
-	local b=decode(require(script:WaitForChild(limb.Name)))
+local function keyFor(name,a)
+    if not a then return name end
+    if name=='Drive' or name=='Ram' then return a.mid==1 and name or 'M0'..a.mid..'_'..name end
+    if name=='Gun' or name=='Rotor' then return a.rid==1 and name or 'R0'..a.rid..'_'..name end
+    return a.frame.code=='D07' and name or a.frame.code..'_'..name
+end
+local function geometry(limb,a)
+    local b=decode(require(script:WaitForChild(keyFor(limb.Name,a))))
 	local function vec(i)
 		return V(buffer.readf32(b,i),buffer.readf32(b,i+4),buffer.readf32(b,i+8))
 	end
@@ -190,7 +196,15 @@ local function coat(api,staged,images,normal)
 	if not ok then error(err,0) end
 end
 
+local atlas
 local function skin(api,staged)
+    if atlas then
+        for _,part in staged do
+            part.TextureContent=atlas.color
+            if atlas.sa then atlas.sa:Clone().Parent=part end
+        end
+        return atlas.sa~=nil,atlas.normal,atlas.w
+    end
 	local images,w=reserve(api)
 	local ok,reason=pcall(bake,images,w)
 	if not ok then
@@ -200,7 +214,11 @@ local function skin(api,staged)
 	for _,part in staged do part.TextureContent=Content.fromObject(images[1]) end
 	for n=#images,3,-1 do
 		local coated,err=pcall(coat,api,staged,images,n==4)
-		if coated then return true,n==4,w end
+		if coated then
+            local _,sample=next(staged)
+            atlas={color=sample.TextureContent,sa=sample:FindFirstChildOfClass('SurfaceAppearance'):Clone(),normal=n==4,w=w}
+            return true,n==4,w
+        end
 		warn('D07 | material layer unavailable',n,err)
 		for _,part in staged do
 			local sa=part:FindFirstChildOfClass('SurfaceAppearance')
@@ -209,7 +227,8 @@ local function skin(api,staged)
 		images[n]:Destroy()
 	end
 	if images[2] then images[2]:Destroy() end
-	return false,false,w
+	atlas={color=Content.fromObject(images[1]),w=w,normal=false}
+    return false,false,w
 end
 
 -- Optional static asset path: D07_Studio.gltf imported as separate MeshParts.
@@ -234,16 +253,17 @@ local function discard(staged)
 	for _,part in staged do part:Destroy() end
 	table.clear(staged)
 end
-local function prepare(model,staged)
+local library={}
+local function prepare(model,staged,a)
 	local limbs=model:GetChildren()
 	assert(#limbs==14,'incomplete D07 skeleton')
 	local rs=game:GetService('ReplicatedStorage')
 	local template=rs:FindFirstChild('D07_Studio') or workspace:FindFirstChild('D07_Studio')
-	if template then
+	if template and not a then
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.3.3 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.4 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -252,28 +272,57 @@ local function prepare(model,staged)
 	local api=game:GetService('AssetService')
 	local counts={static=0,fixed=0}
 	for _,limb in limbs do
-		local b,offset,size=geometry(limb)
-		local ok,part=pcall(segment,api,b,counts)
+		local key=keyFor(limb.Name,a)
+        local b,offset,size=geometry(limb,a)
+        local ok,part
+        if library[key] then
+            ok,part=true,library[key]:Clone()
+        else
+            ok,part=pcall(segment,api,b,counts)
+            if ok and counts.fixed==0 then library[key]=part:Clone() end
+        end
 		if not ok then error(limb.Name..' | '..tostring(part),0) end
 		staged[limb]=part
 		align(part,limb,offset,size)
-	end
-	local painted,normal,w=skin(api,staged)
-	print(('MECHFIGHT 0.3.3 | D07 static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+        if a then part.Name=key end
+    end
+    local painted,normal,w=skin(api,staged)
+	print(('MECHFIGHT 0.4 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
-function Brawler.install(model)
+-- A pristine local template avoids double posing the sensors after a rematch.
+function Brawler.proxy(model,a)
+    for _,limb in model:GetChildren() do
+        local key=keyFor(limb.Name,a)
+        if key==limb.Name then continue end
+        local pos=limb:WaitForChild('Joint').Position
+        local data=require(script:WaitForChild('Shell_'..key))
+        for _,p in limb:GetChildren() do if p.Name~='Joint' then p:Destroy() end end
+        for _,r in data do
+            local p=Instance.new('Part')
+            p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false
+            p.Size=V(r[5],r[6],r[7])
+            p.Color=Color3.fromHex(r[1])
+            p.Material=r[18]==1 and Enum.Material.Neon or Enum.Material.Metal
+            if r[17]==1 then p.Shape=Enum.PartType.Cylinder end
+            p.CFrame=CFrame.new(pos+V(r[2],r[3],r[4]))*CFrame.new(0,0,0,table.unpack(r,8,16))
+            p.Parent=limb
+        end
+    end
+end
+function Brawler.install(model,a)
 	local staged={}
-	local ok,style=pcall(prepare,model,staged)
+	local ok,style=pcall(prepare,model,staged,a)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.3.3 | D07 BASIC',style)
+		warn('MECHFIGHT 0.4 | BASIC',style)
+        if a then Brawler.proxy(model,a) end
 		return false
 	end
 	for limb,part in staged do
 		for _,old in limb:GetChildren() do
-			if old.Name~='Joint' and old.Name~='Sensor' then old:Destroy() end
+			if old.Name~='Joint' and (old.Name~='Sensor' or (a and a.frame.code~='D07' and limb.Name=='Hull')) then old:Destroy() end
 		end
 		part.Parent=limb
 	end
