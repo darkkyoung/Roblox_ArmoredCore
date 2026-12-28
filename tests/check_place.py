@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.4.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.5.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -64,10 +64,13 @@ def inspect(place):
 sources,instances,current=inspect(place)
 old,_,legacy=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
 previous,_,baseline=inspect(Path('dist/Mechfight-v0.3.3.rbxl').read_bytes())
-for name in ("Audio","Solo.server"):
+prior,_,v04=inspect(Path("dist/Mechfight-v0.4.rbxl").read_bytes())
+for name in ("Audio","Rig","Combat","Finish"):
+    assert current[name.encode()]==v04[name.encode()]
+for name in ("Audio",):
     source=Path("src",name+".luau").read_bytes()
     assert source in previous and source in sources,name
-print("PASS v0.3.3 byte-identical sound and server")
+print("PASS v0.4 byte-identical combat, rigs, finishing and sound")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
 Path('build/legacy-enamel.luau').write_bytes(legacy[b'Enamel'])
 import json
@@ -92,6 +95,9 @@ for k in extra:
         assert ('Shell_'+k) in extra
 for k in assets:
     assert baseline[k.encode()]==current[k.encode()]
+for name in ['Hoist','Truss','ToolChest','PowerUnit','Console']:
+    geometry(current[name.encode()])
+    assets.append(name)
 assets+=extra
 assets+=['Enamel' ,'Strip1','Strip2','Strip3','Strip4']
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
@@ -133,3 +139,13 @@ for panel in scene.findall('.//Item[@class="Part"]'):
             assert float(prop(lamp,'Brightness'))<=1.92
             assert (prop(lamp,'Shadows')=='true')==(name=='Skylight')
 print('PASS 14 original and 42 new mesh streams, Realistic, 3 shadow keys, 3 fills, 2 inward pours')
+
+hall=children(children(xml)['Workspace'])['FoundryDock']
+spawn=children(children(hall)['Apron'])['Arrival']
+assert spawn.attrib['class']=='SpawnLocation' and prop(spawn,'Enabled')=='true'
+assert len(xml.findall('.//Item[@class="SpawnLocation"]'))==1
+sockets=children(hall)['Sockets'].findall('Item')
+assert set(prop(o,'Name') for o in sockets)=={'Hoist','Console','ToolChest','Truss','PowerUnit'}
+assert all('Origin' in children(e) for e in sockets)
+assert all(prop(o,'Anchored')=='true' for o in hall.findall('.//Item[@class="Part"]'))
+print('PASS dock spawn, anchored floor and fittings',len(sockets))

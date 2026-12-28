@@ -11,6 +11,8 @@ local Panel=require(RS:WaitForChild('Panel'))
 local Finish=require(RS:WaitForChild('Finish'))
 local Audio=require(RS:WaitForChild('Audio'))
 local Mill=require(RS:WaitForChild('Atmosphere'))
+local Dock=require(RS:WaitForChild('Dock'))
+local hall=workspace:WaitForChild('FoundryDock')
 local scene=workspace:WaitForChild('Foundry')
 if not game:IsLoaded() then game.Loaded:Wait() end
 local shell=scene:WaitForChild('Foundry07')
@@ -137,10 +139,9 @@ task.defer(function()
 	if not ok then warn('MECHFIGHT | Using base materials only',reason) end
 end)
 local ready,paused,first,tracking=true,false,false,true
-local choice={2,1,1}
-local busy=false
+local choice={2,1,1,1,1}
 local g=Combat.new()
-ui:preview(g.a,detailed,false)
+local dock=Dock.new(Players.LocalPlayer,Combat,Input,detailed,choice)
 local yaw,lag,ko,shake,kick,fovKick,clock=0,0,0,0,0,0,0
 local held={}
 local K,T=Enum.KeyCode,Enum.UserInputType
@@ -166,44 +167,41 @@ local function clearFlights()
     table.clear(flights)
 end
 local function begin()
-    if busy then return end
     clearFlights()
     reset()
+    ui:show(true)
+    ui:practice(dock.training)
 end
-ui.start=function() if ready then begin() end end
-ui.refit=function()
+dock.start=begin
+ui.refit=function(garage)
     if ready or not (paused or g.result) then return end
-    begin()
+    clearFlights();reset()
     ready=true;first=false;rigs[1]:cockpit(false)
-    ui:preview(g.a,detailed,false)
+    ui:show(false)
+    dock:home()
+    if garage then dock:open() end
 end
-ui.select=function(index,dir)
-    if busy or not ready then return end
-    busy=true
-    local nextChoice=table.clone(choice)
-    nextChoice[index]=(nextChoice[index]-1+dir)%4+1
+dock.apply=function(nextChoice,paint,accent)
+    local same=true
+    for j=1,5 do if choice[j]~=nextChoice[j] then same=false end end
+    if same then return true,detailed end
     local candidate=Combat.new(table.unpack(nextChoice))
-    ui:preview(candidate.a,detailed,true)
     local model=pristine:Clone()
     local ok,style,rig=pcall(function()
-        local result=Brawler.install(model,candidate.a)
-        local replacement=Rig.new(model,false)
-        replacement:cockpit(first)
-        return result,replacement
+        local result=Brawler.install(model,candidate.a,paint,accent)
+        return result,Rig.new(model,false)
     end)
-    if ok then
-        Mill.rebind(model)
-        shell:Destroy();shell=model;model.Parent=scene
-        rigs[1]=rig;detailed=style;g=candidate;choice=nextChoice
-        play('servo',.23,.97)
-    else
-        model:Destroy()
-        warn('MECHFIGHT | selection failed',style)
+    if not ok then
+        model:Destroy();error(style)
     end
-    busy=false
-    ui:preview(g.a,detailed,false)
+    Mill.rebind(model)
+    shell:Destroy();shell=model;model.Parent=scene
+    rigs[1]=rig;detailed=style;g=candidate;choice=table.clone(nextChoice)
+    play('servo',.23,.97)
+    return true,detailed
 end
 local function stop()
+    dock.drag=false
 	if not ready and not g.result then paused=true end
 	clear()
 end
@@ -211,11 +209,12 @@ Input.WindowFocusReleased:Connect(stop)
 Gui.MenuOpened:Connect(stop)
 Input.InputBegan:Connect(function(input,used)
 	if used or Gui.MenuIsOpen or Input:GetFocusedTextBox() then return end
+	if ready then dock:input(input);return end
 	local key=input.KeyCode
 	if key==K.V then
 		first=not first;rigs[1]:cockpit(first)
 	elseif key==K.Q then tracking=not tracking
-	elseif key==K.Space and ready then begin()
+	
 	elseif key==K.R and (paused or g.result) then begin()
 	elseif key==K.P and not ready and not g.result then paused=not paused;clear()
 	elseif not paused and not ready and not g.result then
@@ -234,6 +233,7 @@ Input.InputBegan:Connect(function(input,used)
 	end
 end)
 Input.InputEnded:Connect(function(input)
+	if input.UserInputType==T.MouseButton1 then dock.drag=false end
 	held[input.KeyCode]=nil
 	if input.UserInputType==T.MouseButton1 then held.fire=false;held.saw=false
 	elseif input.UserInputType==T.MouseButton2 then held.guard=false end
@@ -349,16 +349,7 @@ local function camera(dt,d)
 			r.fade=fade
 		end
 	end
-	if ready and not first then
-        -- From the front of the spawn pad, leaving the right side for controls.
-        local width=cam.ViewportSize.X/math.max(1,cam.ViewportSize.Y)
-        local zoom=math.max(1,1.56/width)
-        local view=CFrame.lookAt(V(a.x+11*zoom,11.6,a.z-21*zoom),V(a.x,6.8,a.z))
-        cam.CFrame=view*C(3.85*math.max(width,1.56)*zoom,0,0)
-        cam.Focus=C(a.x,7,a.z);cam.FieldOfView=45
-        return
-    end
-    local amp=shake*(first and .71 or 1)
+	local amp=shake*(first and .71 or 1)
 	cam.CFrame=CFrame.lookAt(at,focus)*A(kick+amp*.014*sin(clock*92),amp*.011*sin(clock*121),amp*.017*sin(clock*67))
 	cam.Focus=C(focus)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
@@ -368,7 +359,20 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 	dt=math.min(dt,.1)
 	if paused then dt=0 end
 	clock+=dt
-	Mill.step(clock);Audio.mix(g.a.z,first,paused)
+	dock:tick()
+    if ready then
+        Audio.mix(0,false,false)
+        local rig=rigs[1]
+        if not rig.rendered or rig.showYaw~=dock.yaw then
+            rig.feet={};rig.rendered=false;rig.showYaw=dock.yaw
+            local preview=table.clone(g.a)
+            preview.x=24;preview.z=406;preview.yaw=dock.yaw
+            rig:draw(preview,dt,0,true)
+            Mill.ground()
+        end
+        return
+    end
+    Mill.step(clock);Audio.mix(g.a.z,first,paused)
 	if not paused and not ready and not g.result then
 		if not tracking then
 			yaw=Combat.wrap(yaw+Input:GetMouseDelta().X*.0036+(key(K.Right)-key(K.Left))*dt*2.32)
@@ -422,4 +426,28 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
     clearShot=clearShot and d<=g.a.gun.reach
     if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
 	ui:update(g,d,first,tracking,ready,paused,dt,clearShot,g.time,melee,changeTime,detailed)
+end)
+
+-- Reserve a single scratch mesh at a time. Let the avatar walk while the racks fill.
+task.defer(function()
+    local ok,reason=pcall(function()
+        local slots={{1,3,2},{2,1,1},{3,2,3},{4,4,4}}
+        for i,loadout in slots do
+            local display=pristine:Clone()
+            local m=Combat.new(table.unpack(loadout)).a
+            m.x=-29;m.z=433-(i-1)*22;m.yaw=math.pi*.5
+            display.Name=m.frame.code
+            Brawler.install(display,m)
+            local rig=Rig.new(display,false)
+            display.Parent=hall
+            rig:draw(m,1/60,0,true)
+            if #rig.parts<=18 then dock:thumbnail(i,rig,m.x,m.z) end
+            task.wait()
+        end
+        Brawler.fittings(hall)
+    end)
+    if not ok then warn('Dock displays',reason) end
+    dock.busy=false;dock:home()
+    local painted,err=pcall(Finish.paint,hall)
+    if not painted then warn('Dock surface wear',err) end
 end)

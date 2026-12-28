@@ -6,11 +6,13 @@ def simple(o):
  n=name(o)
  if o.attrib['class']=='Part':
   v=[i.text for i in o.find('Properties/CoordinateFrame')][:3]
-  return "{FindFirstChildOfClass=function()return nil end,Size=v(1,2,3),Name='%s',Position=v(%s),CFrame=cf(%s),Destroy=function(self)self.removed=true end,GetChildren=function()return {}end}"%(n,','.join(v),','.join(v))
+  return "{Clone=function()return {IsA=function()return false end} end,FindFirstChildOfClass=function()return nil end,Size=v(1,2,3),Name='%s',Position=v(%s),CFrame=cf(%s),Destroy=function(self)self.removed=true end,GetChildren=function()return {}end}"%(n,','.join(v),','.join(v))
  return "obj('%s',{%s})"%(n,','.join(simple(p) for p in o.findall('Item') if name(p) not in ['CastingFloor','Mill','OverheadCrane','Cupola']))
 s=Path('tests/stubs.luau').read_text()
 foundry=next(i for i in xml.findall('.//Item') if name(i)=='Foundry')
-s+="workspace.WaitForChild=function()return "+simple(foundry)+" end\n"
+sockets=next(i for i in xml.findall('.//Item') if name(i)=='Sockets')
+s+="local showroom=obj('FoundryDock',{"+simple(sockets)+"})\n"
+s+="workspace.WaitForChild=function(_,key)if key=='FoundryDock' then return showroom end;return "+simple(foundry)+" end\n" 
 s+='local modules={}\nlocal require=function(s)return modules[s]end\n'
 s+=Path('tests/mesh_stubs.luau').read_text()
 for mod in xml.findall('.//Item[@class="ModuleScript"]'):
@@ -88,8 +90,17 @@ for _,o in created do
  end
 end
 assert(plumes==8)
-press('V');playFrames(2);assert(first)
-press('Space');press('W');press('Unknown','MouseButton1')
+assert(dock.mode=='lobby' and ready and not root.Anchored)
+if mode=='mock' then
+ deferred[2]()
+ assert(not dock.busy and objects==61 and peak==1 and live==4)
+else
+ dock.busy=false;dock:home()
+end
+root.Position=v(10,3,422);playFrames(1);press('E');playFrames(1)
+assert(dock.mode=='garage' and root.Anchored)
+press('Space');press('V');playFrames(2);assert(first)
+press('W');press('Unknown','MouseButton1')
 playFrames(32);press('LeftShift');playFrames(24)
 press('F');press('V');playFrames(2)
 assert(not first and melee and not held.fire and g.a.walk>0 and g.b.hp<1000 and g.a.punch==0)
@@ -114,11 +125,11 @@ if mode=='mock' then
  press('P');click('Refit');assert(ready)
  local combos={}
  for f=1,4 do
-  click('Select1Next')
+  click('Tab1');click('Choice'..f)
   for m=1,4 do
-   click('Select2Next')
+   click('Tab2');click('Choice'..m)
    for r=1,4 do
-    click('Select3Next');playFrames(1)
+    click('Tab3');click('Choice'..r);playFrames(1)
     local a=g.a
     local id=a.frame.code..a.mid..a.rid
     assert(not combos[id] and detailed=='MESH + PBR + N')
@@ -134,8 +145,37 @@ if mode=='mock' then
    end
   end
  end
- assert(objects==56 and peak==1 and live==4)
+ assert(objects==61 and peak==1 and live==4)
  print('PASS 64 unique combinations, refit, preview, attack and cameras; meshes',objects,'atlas maps',live)
+ click('Tab4');click('Paint13');click('Paint25')
+ assert(dock.draft[4]==3 and dock.draft[5]==5 and detailed=='MESH + PBR + N' and live==5)
+ local colorMap=images[5].data
+ local changed=0
+ for j=0,buffer.len(colorMap)-1,4 do
+    if buffer.readu32(colorMap,j)~=buffer.readu32(images[1].data,j) then changed+=1 end
+ end
+ assert(changed>50000 and changed<300000)
+ click('Tab5');click('Store2');click('Save');playFrames(2)
+ assert(dock.mode=='lobby' and not root.Anchored and dock.saved[4]==3)
+ click('Open');click('Tab4');click('Paint16');click('Cancel');playFrames(2)
+ assert(choice[4]==3 and dock.mode=='lobby')
+ click('Open');click('Tab1');click('Choice2');click('Tab5');click('Choice2')
+ assert(choice[1]==4 and choice[4]==3 and choice[5]==5)
+ input.InputBegan.fn({KeyCode='Unknown',UserInputType='MouseButton1',Position={X=900}},false)
+ local angle=dock.yaw
+ input.InputChanged.fn({UserInputType='MouseMovement',Position={X=924}})
+ input.InputChanged.fn({UserInputType='MouseWheel',Position={Z=1}})
+ assert(dock.yaw~=angle and dock.zoom<25)
+ click('Save');playFrames(1);click('Training');playFrames(2)
+ assert(not ready and dock.training and root.Anchored)
+ press('P');click('Return');playFrames(2)
+ assert(ready and dock.mode=='lobby' and not root.Anchored)
+ root.Position=v(-5,3,353);playFrames(1);press('E');playFrames(2)
+ assert(not ready and not dock.training)
+ g.b.hp=0;playFrames(2);assert(g.result)
+ click('Return');playFrames(2)
+ assert(ready and not root.Anchored and dock.mode=='lobby')
+ print('PASS paint texels changed',changed,'save, cancel, presets, rotation, zoom, training, dispatch, return')
 end
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
 """

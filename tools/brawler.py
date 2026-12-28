@@ -272,13 +272,7 @@ box(steel,(-1.35,-.39,-.66),(.96,1.43,1.56),.21,(0,0,-32))
 baseParts=parts;baseOrigins=origins;baseProxy=proxy
 body=list(baseParts)[:10]
 exec((root/'tools/modules04.py').read_text())
-stats={}
-def prefix(n):
-    pre=('M0'+str(mid) if n in ('Drive','Ram') else 'R0'+str(rid) if n in ('Gun','Rotor') else code)
-    return n if pre in ('D07','M01','R01') else pre+'_'+n
-for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S14',4,4)]):
-    parts={};origins={};proxy={}
-    chassis(code);weapons(mid,rid)
+def emit_parts(code,name_for):
     objects=[]
     total=0
     for limb,meshes in parts.items():
@@ -345,10 +339,29 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
                 u,v=layer.data[i].uv
                 v=float(np.float32(1-v))
                 buf.extend(struct.pack('<HBB',data.loops[i].vertex_index,round(u*255),round(v*255)))
-        key=prefix(limb)
+        key=name_for(limb)
         module(key,'"'+pack(buf)+'"')
         print(limb,len(coords),len(data.loop_triangles))
 
+    return objects,total
+if '--dock' in sys.argv:
+    exec((root/'tools/dock_assets.py').read_text())
+    parts={};origins={};proxy={}
+    dock_fittings()
+    objects,count=emit_parts('Dock',lambda n:n)
+    (build/'dock-proxy.json').write_text(json.dumps(proxy))
+    bpy.context.preferences.filepaths.save_version=0
+    bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/FoundryDock.blend'),compress=True)
+    print('Blender dock assets',count)
+    sys.exit(0)
+stats={}
+def prefix(n):
+    pre=('M0'+str(mid) if n in ('Drive','Ram') else 'R0'+str(rid) if n in ('Gun','Rotor') else code)
+    return n if pre in ('D07','M01','R01') else pre+'_'+n
+for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S14',4,4)]):
+    parts={};origins={};proxy={}
+    chassis(code);weapons(mid,rid)
+    objects,total=emit_parts(code,prefix)
     print(code,total)
     stats[code]=total
     if code=='D07':
@@ -378,7 +391,7 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
             module('Shell_'+prefix(n),'{'+','.join(rows)+'}')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/Mechfight-v0.4.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.4.blend'),compress=True)
 if '--no-render' not in sys.argv:
     bpy.context.view_layer.update()
     for col in scene.collection.children:

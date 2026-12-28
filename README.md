@@ -1,19 +1,19 @@
-# FILAMENT · MECHFIGHT v0.4
+# FILAMENT · MECHFIGHT v0.5
 
-[**Mechfight-v0.4.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl) · [Blender 원본](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/models/Mechfight-v0.4.blend) · [무기 및 테스트 노트](docs/v0.4.md)
+[**Mechfight-v0.5.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [정비소와 테스트 안내](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
 
-IRON PIT 제철소의 PC용 싱글 플레이 테스트판. 기체 4종, 근접 4종, 원거리 4종을 조합해 AI BREAKER 12와 대전한다.
+**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 싱글 플레이 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 BREAKER 12와 맞붙는다.
 
-![Blender에서 렌더링한 네 기체와 여덟 무장](docs/Mechfight-v0.4.jpg)
+![Blender에서 본 격납고](docs/Dock-v0.5.jpg)
 
-왼쪽부터 L03 SWIFT, D07 FOUNDRY, H09 ANVIL, S14 KILN. Blender에서 실제 메시를 렌더링한 이미지로, Studio 조명과 팔 자세에는 차이가 있다.
+격납고 배치 데이터와 기체를 사용한 Blender 미리보기다. Studio의 조명, 도장, 자세와는 차이가 있으며 아바타와 UI는 생략했다.
 
 ## 실행
 
-1. RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 편집 모드에서는 기존의 간소화된 기체가 보인다.
-2. 오른쪽 패널에서 화살표로 기체와 양팔 장비를 고른다. MESH + PBR + N은 노멀 맵 포함 재질을 로드한 상태다. 메모리나 API 제한 시 재질 또는 메시가 간소화될 수 있다.
-3. **Space** 또는 전투 시작 버튼으로 출격한다. 처음에는 원거리 사격과 자동 추적이 켜져 있다.
-4. **P**로 일시 정지하거나 경기가 끝나면 **기체 및 무장 변경**을 클릭해 다시 선택한다. 변경 시 현재 라운드가 초기화된다.
+1. 다운로드한 RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 기체를 조립하는 동안 격납고를 걸어볼 수 있다.
+2. 왼쪽 기체 앞에서 **E**를 누르거나 하단 **정비소**를 클릭한다. 기체, 근접, 원거리, 도색을 선택한다. 프리셋 네 칸은 이번 플레이 동안 유지된다.
+3. **저장 · 장착**으로 격납고에 돌아가거나 정비소에서 **Space**로 바로 출격한다. **AI 훈련**은 같은 전투에 피해량과 초당 피해량을 표시한다.
+4. **P**로 일시 정지하거나 경기가 끝나면 정비소 또는 격납고로 돌아갈 수 있다. 복귀 시 현재 라운드가 종료된다.
 
 | 입력 | 동작 |
 |---|---|

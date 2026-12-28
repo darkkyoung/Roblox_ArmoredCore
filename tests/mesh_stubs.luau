@@ -69,7 +69,7 @@ function api:CreateEditableImage(opts)
  return image
 end
 function api:CreateSurfaceAppearanceAsync(maps)
- assert(maps.ColorMap==images[1] and maps.MetalnessMap==images[3] and maps.RoughnessMap==images[2])
+ assert((maps.ColorMap==images[1] or maps.ColorMap==images[5]) and maps.MetalnessMap==images[3] and maps.RoughnessMap==images[2])
  if maps.NormalMap then
   assert(maps.NormalMap==images[4])
   if mode=='normal' then error('normal unavailable') end

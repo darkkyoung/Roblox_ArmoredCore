@@ -9,6 +9,9 @@
       },
       "Foundry": {
         "$path": "build/Foundry.rbxmx"
+      },
+      "FoundryDock": {
+        "$path": "build/FoundryDock.rbxmx"
       }
     },
     "Lighting": {
@@ -413,7 +416,25 @@
         },
         "Shell_S14_ThighR": {
           "$path": "build/Shell_S14_ThighR.luau"
+        },
+        "Truss": {
+          "$path": "build/Truss.luau"
+        },
+        "Console": {
+          "$path": "build/Console.luau"
+        },
+        "Hoist": {
+          "$path": "build/Hoist.luau"
+        },
+        "PowerUnit": {
+          "$path": "build/PowerUnit.luau"
+        },
+        "ToolChest": {
+          "$path": "build/ToolChest.luau"
         }
+      },
+      "Dock": {
+        "$path": "src/Dock.luau"
       }
     },
     "ServerScriptService": {

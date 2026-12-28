@@ -36,6 +36,7 @@ local function reserve(api)
 	error('no D07 texture budget')
 end
 
+local sourceIds,sourceColors
 local function bake(images,w)
 	local info=require(script:WaitForChild('Enamel'))
 	local colors,lut=decode(info[1]),decode(info[2])
@@ -65,6 +66,7 @@ local function bake(images,w)
 		buffer.writeu8(heights,i,buffer.readu8(lut,offset+2))
 	end
 	images[1]:WritePixelsBuffer(Vector2.zero,size,pixels)
+    sourceIds,sourceColors=ids,colors
 	if #images==1 then return end
 	for channel=2,3 do
 		for i=0,w*h-1 do
@@ -254,7 +256,75 @@ local function discard(staged)
 	table.clear(staged)
 end
 local library={}
-local function prepare(model,staged,a)
+-- Keep a single private color image for the pilot. Display rigs and props use the original.
+local custom
+local function tint(api,staged,paint,accent)
+    local w=atlas.w
+    if not custom then
+        local img=assert(api:CreateEditableImage({Size=Vector2.new(w,w/2)}),'paint budget')
+        custom={img=img,content=Content.fromObject(img)}
+    end
+    if custom.main~=paint or custom.trim~=accent then
+        local lut=buffer.create(256*4)
+        for code=0,255 do
+            local slot=math.floor(code/32)
+            local shade=code%32
+            local tintColor
+            if (slot==0 or slot==7) and shade<24 then tintColor=paint end
+            if (slot==4 and shade<24) or code==30 then tintColor=accent end
+            local k=(slot==7 and .68 or 1)*(1+.026*(shade-13))
+            if code==30 then k=.84 end
+            for ch=0,2 do
+                local value=buffer.readu8(sourceColors,code*3+ch)
+                if tintColor then
+                    value=math.clamp(math.round(k*tonumber(tintColor:sub(ch*2+1,ch*2+2),16)),0,255)
+                end
+                buffer.writeu8(lut,4*code+ch,value)
+            end
+            buffer.writeu8(lut,4*code+3,255)
+        end
+        local pixels=buffer.create(w*w*2)
+        for i=0,w*w/2-1 do
+            buffer.writeu32(pixels,4*i,buffer.readu32(lut,buffer.readu8(sourceIds,i)*4))
+        end
+        custom.img:WritePixelsBuffer(Vector2.zero,Vector2.new(w,w/2),pixels)
+        custom.main,custom.trim=paint,accent
+    end
+    if atlas.sa and not custom.sa then
+        local maps={ColorMap=custom.content,MetalnessMap=atlas.sa.MetalnessMapContent,
+            RoughnessMap=atlas.sa.RoughnessMapContent}
+        if atlas.normal then maps.NormalMap=atlas.sa.NormalMapContent end
+        custom.sa=assert(api:CreateSurfaceAppearanceAsync(maps))
+    end
+    for _,part in staged do
+        local sa=part:FindFirstChildOfClass('SurfaceAppearance')
+        if sa then sa:Destroy() end
+        part.TextureContent=custom.content
+        if custom.sa then custom.sa:Clone().Parent=part end
+    end
+end
+function Brawler.fittings(dock)
+    if not atlas then return end
+    local api=game:GetService('AssetService')
+    local props={}
+    for _,socket in dock:WaitForChild('Sockets'):GetChildren() do
+        local key=socket.Name
+        if not props[key] then
+            local b,offset,size=geometry(socket)
+            local part=segment(api,b,{static=0,fixed=0})
+            part.Size=size;part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
+            part.Color=Color3.fromRGB(255,255,255);part.Name=key
+            skin(api,{part})
+            props[key]={part,offset}
+        end
+        local part=props[key][1]:Clone()
+        part.CFrame=socket:WaitForChild('Origin').CFrame*CFrame.new(props[key][2])
+        part.Parent=socket
+        for _,old in socket:GetChildren() do if old.Name=='Proxy' then old:Destroy() end end
+    end
+    for _,pair in props do pair[1]:Destroy() end
+end
+local function prepare(model,staged,a,paint,accent)
 	local limbs=model:GetChildren()
 	assert(#limbs==14,'incomplete D07 skeleton')
 	local rs=game:GetService('ReplicatedStorage')
@@ -263,7 +333,7 @@ local function prepare(model,staged,a)
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.4 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.5 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -287,7 +357,8 @@ local function prepare(model,staged,a)
         if a then part.Name=key end
     end
     local painted,normal,w=skin(api,staged)
-	print(('MECHFIGHT 0.4 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+    if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent) end
+	print(('MECHFIGHT 0.5 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
@@ -311,13 +382,22 @@ function Brawler.proxy(model,a)
         end
     end
 end
-function Brawler.install(model,a)
+function Brawler.install(model,a,paint,accent)
 	local staged={}
-	local ok,style=pcall(prepare,model,staged,a)
+	local ok,style=pcall(prepare,model,staged,a,paint,accent)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.4 | BASIC',style)
+		warn('MECHFIGHT 0.5 | BASIC',style)
         if a then Brawler.proxy(model,a) end
+        if paint then
+            for _,limb in model:GetChildren() do
+                for _,p in limb:GetChildren() do
+                    if p.Color==Color3.fromHex('B84B16') or p.Color==Color3.fromHex('863315') then
+                        p.Color=Color3.fromHex(paint)
+                    elseif p.Color==Color3.fromHex('C9BD99') then p.Color=Color3.fromHex(accent) end
+                end
+            end
+        end
 		return false
 	end
 	for limb,part in staged do

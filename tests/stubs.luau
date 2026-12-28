@@ -33,7 +33,7 @@ local CFrame={new=cf,Angles=function()return cf() end,lookAt=cf}
 local Enum=setmetatable({RenderPriority={Camera={Value=200}}},{__index=function(t,k) t[k]=setmetatable({},{__index=function(_,a)return a end});return t[k] end})
 local created={}
 local Instance={new=function(n)
- local o={ClassName=n,Destroy=noop,Activated={Connect=function(self,fn)self.fn=fn end},Play=noop,Emit=noop,Clear=noop}
+ local o={ClassName=n,raw={},Destroy=noop,Activated={Connect=function(self,fn)self.fn=fn end},Play=noop,Emit=noop,Clear=noop}
  table.insert(created,o)
  return o
 end}
@@ -42,7 +42,7 @@ local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=noop}
 local Vector2={new=v}
 local function obj(name,children)
- return {Name=name,Destroy=noop,Clone=function()
+ return {Name=name,GetDescendants=function() return {} end,Destroy=noop,Clone=function()
     local function copy(x)
         if type(x)~='table' or getmetatable(x) then return x end
         local t={}
@@ -54,7 +54,7 @@ local function obj(name,children)
  end,GetChildren=function()local t={} for _,p in children do if not p.removed then table.insert(t,p) end end return t end,raw=children,WaitForChild=function(_,key)for _,o in children do if o.Name==key then return o end end error(key) end}
 end
 local function signal()return {Connect=function(self,f)self.fn=f end}end
-local input={InputBegan=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=noop,GetMouseDelta=function()return {X=0}end}
+local input={InputBegan=signal(),InputChanged=signal(),InputEnded=signal(),WindowFocusReleased=signal(),GetFocusedTextBox=noop,GetMouseDelta=function()return {X=0}end}
 local run={BindToRenderStep=function(_,_,_,f)list.frame=f end}
 local workspace=obj('workspace',{})
 workspace.CurrentCamera={ViewportSize={X=1366,Y=768}}
@@ -65,4 +65,7 @@ local NumberRange={new=noop}
 local ColorSequence={new=noop}
 local NumberSequence={new=noop}
 local NumberSequenceKeypoint={new=noop}
-local task={defer=noop,wait=noop}
+local root={Position=v(-5,3,439)}
+services.Players.LocalPlayer.Character={GetDescendants=function()return {}end,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return 'avatar' end}
+local deferred={}
+local task={defer=function(fn)table.insert(deferred,fn)end,wait=noop}

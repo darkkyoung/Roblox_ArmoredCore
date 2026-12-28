@@ -135,40 +135,16 @@ function Panel.new(player)
         b.Parent=parent
         return b
     end
-    local bay=dock('Loadout',.957,.5,1,.5,424,494,true)
-    box(bay,'Rule',0,0,424,4,orange)
-    txt(bay,'Title',23,14,290,34,'MECHFIGHT',25,ink)
-    txt(bay,'Stage',246,18,154,27,'IRON PIT   /   0.4',14,orange,right)
-    local labels,notes,options={},{},{}
-    for i,titleText in {'기체','오른팔   /   근접','왼팔   /   원거리'} do
-        local y=59+(i-1)*103
-        txt(bay,'Slot',24,y,360,19,titleText,14,dim)
-        box(bay,'Tray',23,y+24,378,42,back,.03)
-        labels[i]=txt(bay,'Value',70,y+23,284,42,'',18,ink,center)
-        notes[i]=txt(bay,'Info',23,y+70,377,20,'',14,dim)
-        for _,dir in {-1,1} do
-            local b=button(bay,'Select'..i..(dir<0 and 'Prev' or 'Next'),dir<0 and 23 or 357,y+24,44,42,dir<0 and '<' or '>',steel,ink)
-            table.insert(options,b)
-            b.Activated:Connect(function()self.select(i,dir)end)
-        end
-    end
-    local state=txt(bay,'Material',23,364,378,23,'',14,ice)
-    local launch=button(bay,'Launch',23,397,378,48,'전투 시작    [ SPACE ]',orange,dark)
-    txt(bay,'Help',23,452,378,25,'좌클릭 공격     우클릭 가드     F 무기 전환',14,dim,center)
-    local change=button(card,'Refit',126,147,284,39,'기체 및 무장 변경',back,orange)
-    change.Activated:Connect(function()self.refit()end)
-    launch.Activated:Connect(function()self.start()end)
-    function self:preview(a,style,busy)
-        labels[1].Text=a.frame.code..'   '..a.frame.name..'   /   '..a.frame.label
-        labels[2].Text='M0'..a.mid..'   '..a.tool.label
-        labels[3].Text='R0'..a.rid..'   '..a.gun.label
-        notes[1].Text=a.frame.info;notes[2].Text=a.tool.info;notes[3].Text=a.gun.info
-        state.Text=busy and '장착 중…' or (style or 'BASIC   /   간소화 모델')
-        state.TextColor3=style and ice or orange
-        launch.Text=busy and '장착 중…' or '전투 시작    [ SPACE ]'
-        launch.BackgroundColor3=busy and steel or orange
-        for _,b in options do b.AutoButtonColor=not busy end
-    end
+    ui.Enabled=false
+    function self:show(value) ui.Enabled=value end
+    local practice=dock('TrainingStats',.026,.084,0,0,257,66,true)
+    local trainingTitle=txt(practice,'Title',14,5,230,24,'TRAINING  /  IRON PIT',15,orange)
+    local stats=txt(practice,'Stats',14,30,235,26,'',14,ink)
+    function self:practice(enabled) practice.Visible=enabled;hold=0 end
+    local change=button(card,'Refit',0,148,260,40,'정비소',back,orange)
+    local home=button(card,'Return',276,148,260,40,'격납고로 복귀',back,ink)
+    change.Activated:Connect(function()self.refit(true)end)
+    home.Activated:Connect(function()self.refit(false)end)
 	function self:feedback(e)
 		if e.a.id==1 then
 			damage=e.kind=='parry' and 'PARRY' or (e.kind=='block' and 'BLOCK' or ('−'..tostring(e.v)))
@@ -183,6 +159,10 @@ function Panel.new(player)
 			for _,v in scales do v.Scale=sc end
 		end
 		local a,b=g.a,g.b
+        if practice.Visible then
+            local dmg=1000-b.hp
+            stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
+        end
 		cab.Visible=first;deck.Visible=first;lamp.Visible=first
 		hp(a.hp/a.frame.hp);enemyHp(b.hp*.001);heat(a.heat*.01);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
@@ -196,7 +176,7 @@ function Panel.new(player)
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.4    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.5    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
@@ -204,7 +184,7 @@ function Panel.new(player)
 		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  우클릭 가드' or (a.guard and '방어 중' or '')))
 		identity.Text=a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)
-        bay.Visible=ready
+        
         enemy.Visible=not ready;status.Visible=not ready;arm.Visible=not ready
         scope.Visible=not ready and not card.Visible
 		if ready then
