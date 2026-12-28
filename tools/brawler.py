@@ -10,45 +10,66 @@ out=root/('build' if '--no-render' in sys.argv else 'models');out.mkdir(exist_ok
 build=root/'build';build.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene=bpy.context.scene
-# Reuse the original UV layout. Atlas texels 4..123 span a face, including bevels.
-colors=['C85418','333942','646A70','A8B0B4','DDD1AC','171B21','FFBC35','923811']
+# Eight 256px swatches. Slot 6 reserves a small amber strip next to the shoulder stencil.
+colors=['B84B16','282F36','464F58','6D7880','C9BD99','161B21','FFAC32','863315']
 paint,black,steel,chrome,ivory,rubber,amber,oxide=range(8)
 def rgb(c):return np.array(list(bytes.fromhex(c)))
-rng=np.random.default_rng(77)
-N=128
+rng=np.random.default_rng(707)
+N=256
 palette=[];tiles=[];channels=[]
 y,x=np.mgrid[:N,:N]
 edge=np.minimum.reduce([x,y,N-1-x,N-1-y])
 def noise(nx,ny):
-    # Smooth, aperiodic variation without a dependency on SciPy inside Blender.
     g=rng.normal(size=(ny+1,nx+1))
     i,u=np.divmod(x*nx,N);j,v=np.divmod(y*ny,N)
     s=u/N;t=v/N
     return (1-t)*((1-s)*g[j,i]+s*g[j,i+1])+t*((1-s)*g[j+1,i]+s*g[j+1,i+1])
 for m,col in enumerate(colors):
-    # Soot in panel margins, broad cloudy enamel, longitudinal tooling marks on steel.
-    field=noise(4,4)*1.25+noise(12,14)*.67+noise(51,42)*.34
-    if m in (chrome,steel):field=field*.51+noise(3,103)*.91
-    patina=noise(19,23)+.48*noise(49,50)
-    values=np.clip(np.rint(7+field-3.8*np.exp(-np.maximum(edge-4,0)/6)),0,12).astype(np.uint8)
-    if m in (paint,oxide,steel,black,ivory):
-        mask=(edge<8.4+patina*1.65)&(patina>.28+(edge-4)*.15)
-        cuts=np.zeros_like(mask)
-        for i in range(8):
-            a,b=rng.integers(9,109,size=2)
-            slope=rng.uniform(-.75,.75)
-            cuts|=(abs(y-a-(x-b)*slope)<.6)&(x>b)&(x-b<rng.integers(5,24))&(patina>-.7)
-        values[mask]=13
-        values[mask&(patina>1.12)]=14
-        values[cuts]=13
-        values[(mask&(patina>1.55))|(cuts&(patina>.55))]=15
-    if m==amber:values[:]=7
-    tiles.append(values+16*m)
-    palette.extend([np.clip(rgb(col)*(1+(i-7)*.035),0,255) for i in range(13)]+[rgb('693F2B'),rgb('545557'),rgb('898B88')])
-    rough=[.39,.49,.39,.23,.5,.8,.32,.62][m]
-    metallic=[.035,.59,.91,.97,.03,0,.04,.24][m]
-    # Signed relief is encoded as an unsigned height. The same LUT feeds Blender and Luau.
-    channels.extend([(round(255*(rough+(7-i)*.013)),round(255*metallic),124+i) for i in range(13)]+[(185,46,113),(129,206,104),(84,240,96)])
+    # Broad colour variation, fine rolled grain, oil carried from the seams.
+    cloud=noise(5,6)
+    grit=noise(61,55)
+    streak=noise(37,3)
+    field=cloud*1.6+noise(15,11)*.76+grit*.33+streak*.36
+    if m in (steel,chrome):field=field*.48+noise(4,163)*1.32
+    wear=noise(23,28)+.56*grit
+    lip=np.maximum(edge-8,0)
+    values=np.clip(np.rint(13+field-9*np.exp(-lip/10)),0,23).astype(np.uint8)
+    if m in (paint,black,steel,ivory,oxide):
+        damage=(lip<5+wear*3)&(wear>.54+lip*.05)
+        cuts=np.zeros_like(damage)
+        for i in range(11):
+            a,b=rng.integers(17,236,size=2)
+            cuts|=(abs(y-a-(x-b)*rng.uniform(-.54,.54))<rng.uniform(.42,1.12))&(x>b)&(x-b<rng.integers(5,32))&(wear>-.56)
+        values[damage|cuts]=24
+        values[damage&(wear>1.24)]=25
+        values[(damage|cuts)&(wear>1.55)]=26
+        values[(lip<10)&(wear<-.93)&(streak>.13)]=27
+    if m in (steel,black,chrome,rubber):
+        # Grease rings at the recessed ends of the cylinders.
+        d=np.minimum(y,N-y-1)-8
+        values[(d<13+streak*3)&(grit>-.85)]=28
+        values[(d<5+cloud*1.65)]=29
+    if m==amber:values[:]=13
+    tiles.append(values+32*m)
+    rough=[.555,.65,.575,.415,.62,.84,.48,.69][m]
+    metallic=[.02,.40,.77,.89,.015,0,.04,.14][m]
+    for i in range(24):
+        palette.append(np.clip(rgb(col)*(1+(i-13)*.026),0,255))
+        channels.append((round(255*(rough+(13-i)*.006)),round(255*metallic),125+i//2))
+    # exposed primer, raw steel, polished nick, oxidation, oily edge and deep recess
+    palette.extend(map(rgb,['663820','484D50','7E8282','7C411F','27292A','16191B','A69D83','343F48']))
+    channels.extend([(195,38,117),(149,191,115),(109,224,109),(219,18,128),
+                     (113,76,129),(156,55,122),(163,7,134),(174,96,119)])
+# Factory stencil on the large rear face only. Broken paint follows the underlying tile.
+plate=tiles[paint].copy()
+def bar(x0,x1,y0,y1):return (x>=x0)&(x<x1)&(y>=y0)&(y<y1)
+zero=bar(69,123,57,146)&~bar(84,108,72,131)&~bar(94,98,50,151)
+seven=bar(134,190,57,73)|((y>=73)&(y<146)&(abs(x-(181-.45*(y-73)))<8))
+mask=(zero|seven)&(noise(57,47)>-1.52)
+plate[mask]=30
+plate[bar(28,230,170,175)&(noise(65,48)>-1.22)]=31
+plate[:,:17]=amber*32+13
+tiles[amber]=plate
 idx=np.vstack([np.hstack(tiles[i:i+4]) for i in (0,4)])
 palette=np.array(palette,dtype='uint8')
 channels=np.array(channels,dtype='uint8')
@@ -85,7 +106,9 @@ def module(n,body):
     path=build/(n+'.luau')
     path.write_text('return '+body+'\n')
     assert path.stat().st_size<195000,(n,path.stat().st_size)
-module('Enamel','{"'+pack(palette.tobytes())+'","'+pack(idx.tobytes())+'","'+pack(channels.tobytes())+'"}')
+module('Enamel','{'+','.join(json.dumps(pack(a.tobytes())) for a in (palette,channels))+'}')
+for number,strip in enumerate(np.split(idx,4)):
+    module('Strip'+str(number+1),json.dumps(pack(strip.tobytes())))
 V=Vector
 # Actual mapping x,-z,y; front is +Y. Camera views from +Y.
 swap=Matrix(((1,0,0),(0,0,-1),(0,1,0)))
@@ -261,8 +284,28 @@ for limb,meshes in parts.items():
             def norm(j):
                 a=[p[j] for p in points]
                 return [(k-min(a))/max(.01,max(a)-min(a)) for k in a]
+            centre=f.calc_center_median()
+            stencil=(limb in ('ArmL','ArmR') and m==paint and f.normal.z>.99 and f.calc_area()>1.6)
+            bevel=f.calc_area()<.35 or abs(f.normal[axis])<.87
             for x,y in zip(norm(u),norm(v)):
-                uv.append(((m%4+.031+.938*x)/4,1-(m//4+.031+.938*(1-y))/2))
+                # Keep broad abrasions off chamfers. Joint skins use the deep edges of the tile.
+                tx,ty=.031+.938*x,.031+.938*(1-y)
+                slot=m
+                if m==amber:tx=.017+x*.03
+                elif stencil:
+                    slot=amber
+                    tx=.09+.87*x
+                elif m in (black,steel,chrome) and limb.startswith(('Arm','Shin','Thigh')) and axis==0:
+                    tx=.19+.62*x
+                    ty=.035+.325*(1-y) if centre.y<0 else .648+.316*(1-y)
+                elif bevel and m in (paint,oxide,ivory):
+                    tx=.15+.70*x
+                    ty=(.18 if f.normal.y>=0 else .80)+.14*(1-y)
+                elif m in (paint,oxide) and f.normal.y<-.7:
+                    ty=.88+.09*(1-y)
+                elif limb.endswith('L') or limb=='Gun':
+                    tx=1-tx
+                uv.append(((slot%4+tx)/4,1-(slot//4+ty)/2))
             faces.append([l.vert.index+offset for l in f.loops])
         mesh.free()
     data=bpy.data.meshes.new(limb);data.from_pydata([swap@p for p in coords],[],faces);data.update()
@@ -288,8 +331,10 @@ for limb,meshes in parts.items():
     for tri in data.loop_triangles:
         assert tri.area>.000001
         for i in tri.loops:
-            u,v=uv[i]
-            buf.extend(struct.pack('<HBB',data.loops[i].vertex_index,round(u*255),round((1-v)*255)))
+            # Match the glTF exporter's float32 V flip at exact half-texel ties.
+            u,v=layer.data[i].uv
+            v=float(np.float32(1-v))
+            buf.extend(struct.pack('<HBB',data.loops[i].vertex_index,round(u*255),round(v*255)))
     module(limb,'"'+pack(buf)+'"')
     print(limb,len(coords),len(data.loop_triangles))
 print('Triangles',total)

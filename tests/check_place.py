@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.3.2.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.3.3.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -18,6 +18,7 @@ def inspect(place):
     chunks=Counter()
     classcounts={}
     sources=[]
+    modules={}
     def string(b,offset):
         n=unpack_from('<I',b,offset)[0]
         return b[offset+4:offset+4+n],offset+4+n
@@ -39,6 +40,13 @@ def inspect(place):
         elif label==b'PROP':
             key=unpack_from('<I',buf)[0]
             prop,o=string(buf,4)
+            if classcounts[key][0]==b'ModuleScript' and prop in (b'Name',b'Source'):
+                values=[]
+                j=o+1
+                for _ in range(classcounts[key][1]):
+                    v,j=string(buf,j)
+                    values.append(v)
+                modules[prop]=values
             if prop==b'Source':
                 assert buf[o]==1
                 o+=1
@@ -51,23 +59,31 @@ def inspect(place):
             assert buf==b'</roblox>' and i==len(place)
     assert chunks[b'PRNT']==chunks[b'END\0']==1
     assert classes==len(classcounts) and sum(v for k,v in classcounts.values())==instances
-    return sources, instances
+    return sources, instances, dict(zip(modules[b'Name'],modules[b'Source']))
 
-sources,instances=inspect(place)
-old,_=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
-previous,_=inspect(Path('dist/Mechfight-v0.3.1.rbxl').read_bytes())
-pilot=Path('src/Pilot.client.luau').read_bytes()
-assert pilot in sources and pilot.count(b'\tMill.ground()\n')==1
-assert pilot.replace(b'\tMill.ground()\n',b'') in previous
-for name in ("Combat","Rig","Audio","Finish","Solo.server"):
+sources,instances,current=inspect(place)
+old,_,legacy=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
+previous,_,baseline=inspect(Path('dist/Mechfight-v0.3.2.rbxl').read_bytes())
+for name in ("Pilot.client","Combat","Rig","Audio","Solo.server"):
     source=Path("src",name+".luau").read_bytes()
     assert source in previous and source in sources,name
-print("PASS unchanged v0.3.1 input, camera, combat, rig, sound, finish and server; Pilot only adds contact pass")
+print("PASS v0.3.2 byte-identical input, camera, combat, rig, sound and server")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
+Path('build/legacy-enamel.luau').write_bytes(legacy[b'Enamel'])
 import json
-assets=list(json.loads(Path('build/proxy.json').read_text()))+['Enamel']
+# UVs changed. Compare all positions, pivots, bounds and oriented triangle indices.
+from base64 import b64decode
+def geometry(blob):
+    raw=b64decode(json.loads(blob[7:]))
+    nv,nt=unpack_from('<HH',raw)
+    start=28+nv*6
+    assert len(raw)==start+nt*12
+    return raw[:start],raw[start::4],raw[start+1::4]
+assets=list(json.loads(Path('build/proxy.json').read_text()))
+assert len(assets)==14
 for k in assets:
-    if k!='Enamel':assert Path('build',k+'.luau').read_bytes() in previous,k
+    assert geometry(baseline[k.encode()])==geometry(current[k.encode()]),k
+assets+=['Enamel','Strip1','Strip2','Strip3','Strip4']
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
 assert len(xml.findall('.//Item'))==instances
@@ -102,5 +118,7 @@ for panel in scene.findall('.//Item[@class="Part"]'):
             assert prop(lamp,'Face')==('5' if z>0 else '2')
         else:
             assert prop(lamp,'Face')=='4' and x*x+y*y+24**2 < float(prop(lamp,'Range'))**2
+            assert x*float(panel.findtext('Properties/CoordinateFrame/R01'))>0
+            assert float(prop(lamp,'Brightness'))<=1.92
             assert (prop(lamp,'Shadows')=='true')==(name=='Skylight')
-print('PASS 14 original geometry streams, Realistic, 3 shadow keys, 3 fills, 2 inward pours')
+print('PASS 14 unchanged meshes apart from UVs, Realistic, 3 shadow keys, 3 fills, 2 inward pours')

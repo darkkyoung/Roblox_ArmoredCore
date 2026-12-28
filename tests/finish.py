@@ -44,7 +44,7 @@ for m in foundry.findall('Item'):
  s+="} table.insert(groups,{Name='%s',GetDescendants=function()return parts end}) end\n"%name(m)
 s+="""
 local count=module.paint({GetChildren=function()return groups end})
-assert(count>350 and made==8)
+assert(count>800 and made==12)
 print('PASS',made,'shared masks',count,'coated surfaces')
 """
 Path('build/finish_test.luau').write_text(s)

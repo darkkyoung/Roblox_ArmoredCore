@@ -41,20 +41,32 @@ function services.ReplicatedStorage:FindFirstChild(name)
  end}
 end
 local shadowMask
+local live=0
+local freed=0
 function api:CreateEditableImage(opts)
  if opts.Size and opts.Size.X==64 then
   return {WritePixelsBuffer=function(_,_,_,data)
-   assert(buffer.len(data)==16384 and buffer.readu8(data,3)==0 and buffer.readu8(data,4*(32*64+32)+3)==142)
+   assert(buffer.len(data)==16384 and buffer.readu8(data,3)==0 and buffer.readu8(data,4*(32*64+32)+3)==191)
    shadowMask=true
   end}
  end
- if #images==3 and mode=='budget' then return nil end
- return {SourceType='Object',WritePixelsBuffer=function(self,start,size,data)
-  assert(buffer.len(data)==512*256*4)
+ local width=opts.Size.X
+ assert(width==1024 or width==512)
+ if mode=='budget' and live==3 or mode=='low' and width==1024 and live==2 or mode=='color' and live==1 then return nil end
+ live+=1
+ local image={SourceType='Object',width=width}
+ function image:Destroy()
+  assert(not self.dead)
+  self.dead=true;live-=1;freed+=1
+ end
+ function image:WritePixelsBuffer(start,size,data)
+  assert(buffer.len(data)==width*width*2 and size.X==width and size.Y==width/2)
   assert(buffer.readu8(data,3)==255)
-  self.data=data
+  self.data=buffer.create(buffer.len(data))
+  buffer.copy(self.data,0,data)
   table.insert(images,self)
- end}
+ end
+ return image
 end
 function api:CreateSurfaceAppearanceAsync(maps)
  assert(maps.ColorMap==images[1] and maps.MetalnessMap==images[3] and maps.RoughnessMap==images[2])

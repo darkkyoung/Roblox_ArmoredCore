@@ -26,15 +26,20 @@ elseif mode=='basic' then
  assert(not detailed and objects==5 and peak==1 and active==0 and discarded==4 and #rigs[1].parts>150)
  print('PASS no partial replacement or scratch leak on actual allocation failure')
 else
- local normals=mode~='paint' and mode~='import' and mode~='budget' and mode~='normal'
- assert(detailed==(mode=='paint' and 'MESH' or (normals and 'MESH + PBR + N' or 'MESH + PBR')))
+ local colorOnly=mode=='paint' or mode=='color'
+ local normals=not colorOnly and mode~='import' and mode~='budget' and mode~='normal'
+ assert(detailed==(colorOnly and 'MESH' or (normals and 'MESH + PBR + N' or 'MESH + PBR')))
  assert(#rigs[1].parts==18 and active==0)
  if mode=='import' then
   assert(objects==0 and #images==0)
  else
   assert(peak==1 and objects==14 and triangles==8380 and baked+locked==14)
   assert(locked==(mode=='fixed' and 14 or 0))
-  assert(#images==(mode=='budget' and 3 or 4))
+  assert(live==(colorOnly and 1 or (normals and 4 or 3)))
+  local compact=mode=='budget' or mode=='low' or mode=='color'
+  assert(images[1].width==(compact and 512 or 1024))
+  if mode=='budget' then assert(freed==6) end
+  if mode=='low' then assert(freed==2) end
   if mode=='mock' then
    -- Compare every reconstructed texel to the saved Blender source.
    for j=1,4 do
@@ -49,7 +54,7 @@ else
  for _,p in rigs[1].parts do
   if p.Name:sub(1,4)=='D07_' then
    count+=1
-   assert((p.material==nil)==(mode=='paint'))
+   assert((p.material==nil)==colorOnly)
    if normals then assert(p.material.NormalMapContent==images[4] and p.CastShadow) end
    assert(p.Anchored and not p.CanCollide and p.Size.X>0 and p.Size.Y>0 and p.Size.Z>0)
   end
@@ -71,6 +76,14 @@ for _,o in created do
  end
 end
 assert(pads==4)
+local plumes=0
+for _,o in created do
+ if o.Name=='HotAir' or o.Name=='FurnaceHaze' then
+  plumes+=1
+  assert(o.Parent.Name=='ThermalVent' and o.Parent.Parent.Name=='FurnaceMouth')
+ end
+end
+assert(plumes==8)
 press('V');playFrames(2);assert(first)
 press('Space');press('W');press('Unknown','MouseButton1')
 playFrames(32);press('LeftShift');playFrames(24)
@@ -102,11 +115,13 @@ def checksum(im):
  return value
 orm=Image.open('models/D07_ORM.png')
 maps=[Image.open('models/D07_Paint.png'),orm.getchannel('G'),orm.getchannel('B'),Image.open('models/D07_Normal.png')]
+assert all(im.size==(1024,512) for im in maps)
 s='local expected={'+','.join(map(str,map(checksum,maps)))+'}\n'+s
-for mode in ['normal','budget','mock','basic','fixed','paint','import','invalid','legacy']:
+for mode in ['low','color','normal','budget','mock','basic','fixed','paint','import','invalid','legacy']:
  code=s
  if mode=='legacy':
   current=Path('src/Brawler.luau').read_text()
   assert current in s
   code=s.replace(current,Path('build/legacy-brawler.luau').read_text())
+  code=code.replace(Path('build/Enamel.luau').read_text(),Path('build/legacy-enamel.luau').read_text())
  Path('build/'+mode+'.luau').write_text('local mode="'+mode+'"\n'+code)
