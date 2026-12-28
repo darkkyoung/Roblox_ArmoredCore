@@ -69,3 +69,6 @@ local root={Position=v(-5,3,439)}
 services.Players.LocalPlayer.Character={GetDescendants=function()return {}end,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return 'avatar' end}
 local deferred={}
 local task={defer=function(fn)table.insert(deferred,fn)end,wait=noop}
+local sent={}
+local mockWire={OnClientEvent=signal(),FireServer=function(_,...) table.insert(sent,{...}) end}
+function services.ReplicatedStorage:WaitForChild(n) return n=='DuelWire' and mockWire or n end

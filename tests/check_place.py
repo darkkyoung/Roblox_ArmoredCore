@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.5.1.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.6.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -109,6 +109,10 @@ xml=ET.parse('build/inspect.rbxlx')
 assert len(xml.findall('.//Item'))==instances
 def children(el):
     return {i.findtext('Properties/string[@name="Name"]'):i for i in el.findall('Item')}
+rs=children(children(xml)['ReplicatedStorage'])
+assert rs['DuelWire'].attrib['class']=='RemoteEvent' and rs['DuelNet'].attrib['class']=='ModuleScript'
+server=children(children(xml)['ServerScriptService'])
+assert server['DuelHub'].attrib['class']=='ModuleScript' and server['Solo'].attrib['class']=='Script'
 scene=children(children(xml)['Workspace'])['Foundry']
 assert children(children(children(xml)['StarterPlayer'])['StarterPlayerScripts'])['Pilot'].attrib['class']=='LocalScript'
 assert len(children(scene)['Cover'].findall('Item'))==4

@@ -25,6 +25,12 @@ function C.new(frame,tool,gun,opponent)
     if profile.hp>0 then b.hp=profile.hp;b.maxHp=b.hp end
     return {a=a,salvos={},b=b,time=0,stop=0,events={},result=nil}
 end
+-- Both pilots use player loadouts. No bot profile, delays or damage modifiers.
+function C.duel(left,right)
+    return {a=mech(1,48,0,left[1],left[2],left[3]),
+        b=mech(2,-48,math.pi,right[1],right[2],right[3]),
+        events={},salvos={},time=0,stop=0,pvp=true}
+end
 function C.wrap(t) return math.atan2(sin(t),cos(t)) end
 function C.relative(a,b)
 	local x,z=b.x-a.x,b.z-a.z
@@ -45,6 +51,21 @@ function C.trace(x,z,dx,dz,pad)
 		if lo<first and lo<=math.min(1,math.max(ax,bx),math.max(az,bz)) then first,obj=lo,r end
 	end
 	return first,obj
+end
+function C.assist(a,b)
+    local d,angle=C.relative(a,b)
+    return d<=a.gun.reach and math.abs(angle)<=math.rad(B.aim.degrees)
+        and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
+end
+-- Ranged assistance can only reduce user input. It never turns toward a target.
+function C.manual(a,b,mouse,keys,dt,assist)
+    local sensitivity=assist and C.assist(a,b) and B.aim.sensitivity or 1
+    return (mouse*drive.mouse*sensitivity+keys*dt*drive.keyTurn)*(a.frame.turn/100)
+end
+function C.follow(a,b,dt)
+    local _,delta=C.relative(a,b)
+    local limit=dt*drive.turn*(a.frame.turn/100)
+    return C.wrap(a.yaw+clamp(delta,-limit,limit))
 end
 local function confine(a)
 	local x,z=clamp(a.x,-67,67),clamp(a.z,-81,81)
@@ -199,6 +220,10 @@ local function update(g,a,u,h)
 	if steps>a.steps then emit(g,'step',a);a.steps=steps end
 	a.spin+=h*(a.gunCD>0 and 27 or 1)
 end
+-- Presentation-only prediction uses the same motor, without hits or changes to the opponent.
+function C.predict(a,u)
+    update({events={}},a,u,C.dt)
+end
 local function impact(g,a,b,melee,dx,dz,amount)
     local saw=melee and a.mid==3
     local _,facing=C.relative(b,a)
@@ -287,7 +312,7 @@ function C.step(g,u,opponentInput)
 	if g.stop>0 then g.stop-=h;return end
 	g.time+=h
 	local a,b=g.a,g.b
-	local bot=opponentInput or ai(g,b,a,h)
+	local bot=opponentInput or (g.pvp and {} or ai(g,b,a,h))
 	update(g,a,u,h);update(g,b,bot,h)
 	separate(a,b);strike(g,a,b);strike(g,b,a);fly(g,h)
 	if a.hp<=0 or b.hp<=0 then

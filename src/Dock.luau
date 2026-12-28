@@ -46,6 +46,9 @@ function Dock.new(player,Combat,input,style,initial)
     local gui=Instance.new('ScreenGui')
     gui.Name='FoundryDock';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false;gui.DisplayOrder=9
     gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild('PlayerGui')
+    function self:colors(build)
+        return shades[build[4]],trims[build[5]]
+    end
     local scales={}
     local function panel(n,u,v,ax,ay,w,h)
         local p=line(gui,n,0,0,w,h,coal)
@@ -53,10 +56,19 @@ function Dock.new(player,Combat,input,style,initial)
         local scale=Instance.new('UIScale');scale.Parent=p;table.insert(scales,scale)
         return p
     end
-    local nav=panel('Lobby',.5,.965,.5,1,784,70)
+    local nav=panel('Lobby',.5,.965,.5,1,946,70)
     line(nav,'Accent',0,0,4,70,orange)
     text(nav,'Zone',19,7,330,27,'FOUNDRY  /  DOCK',19,ink)
     local current=text(nav,'Current',19,33,327,26,'',14,muted)
+    local duel=button(nav,'Duel',776,12,158,46,'1대1 결투',function()
+        if self.waiting then
+            if self.cancelable then self.cancelQueue() end
+        elseif not self.busy then
+            self:setQueue('상대 찾는 중…',true)
+            self.join(self.saved)
+        end
+    end)
+    duel.BackgroundColor3=teal;duel.TextColor3=coal
     local prompt=panel('Interaction',.5,.833,.5,1,360,41)
     local action=button(prompt,'Use',0,0,360,41,'',function() self:use() end)
     action.TextColor3=orange
@@ -98,9 +110,9 @@ function Dock.new(player,Combat,input,style,initial)
         guide.Visible=panelLeft.Visible;info.Visible=guide.Visible
         gui.Enabled=self.mode~='arena'
         main.Visible=tab~=4;finish.Visible=tab==4
-        current.Text=self.busy and '기체 준비 중…' or nameFor(a)
+        current.Text=self.waiting or (self.busy and '기체 준비 중…' or nameFor(a))
         badge.Text=nameFor(a)
-        rival.Visible=self.mode~='arena'
+        rival.Visible=self.mode~='arena' and not self.waiting
         local f,p=Combat.frames[self.opponent],Combat.bots[self.opponent]
         rivalName.Text='상대 AI    '..f.code..'  '..f.name
         tactic.Text=p.style..'   /   HP '..(p.hp>0 and p.hp or f.hp)..'   M0'..p.melee..'  R0'..p.ranged
@@ -149,6 +161,20 @@ function Dock.new(player,Combat,input,style,initial)
         end
         scaleNote.Text=weapon and '동종 무기 최고 수치 기준' or '4종 중 최고 수치 기준'
         notice.Text=note or (tab==5 and '프리셋은 이번 플레이 세션에만 저장돼.' or (names[d[4]]..'    /    '..a.tool.label..'  +  '..a.gun.label))
+    end
+    function self:setQueue(status,cancelable)
+        self.waiting=status;self.busy=status~=nil;self.cancelable=cancelable
+        duel.Text=status and (cancelable and '대기 취소' or '준비 중…') or '1대1 결투'
+        for _,b in self.soloButtons do b.Visible=not status end
+        if status then prompt.Visible=false end
+        redraw()
+    end
+    function self:message(note)
+        current.Text=note
+    end
+    function self:versus()
+        self.training=false;self.mode='arena';self.drag=false
+        self:setQueue(nil)
     end
     local function cycle(step)
         if self.busy or self.mode=='arena' then return end
@@ -259,10 +285,12 @@ function Dock.new(player,Combat,input,style,initial)
         if self.busy then return end
         self.saved=copy(self.draft);self:home()
     end)
-    accent(button(panelLeft,'Launch',274,584,158,46,'출격   [SPACE]',function()self:deploy(false)end),true)
-    button(nav,'Open',348,12,124,46,'정비소',function()self:open()end)
-    button(nav,'Training',478,12,123,46,'AI 훈련',function()self:deploy(true)end)
-    accent(button(nav,'Deploy',607,12,164,46,'IRON PIT 출격',function()self:deploy(false)end),true)
+    accent(button(panelLeft,'Launch',274,584,158,46,'AI 출격 [SPACE]',function()self:deploy(false)end),true)
+    local openButton=button(nav,'Open',348,12,124,46,'정비소',function()self:open()end)
+    local trainButton=button(nav,'Training',478,12,123,46,'AI 훈련',function()self:deploy(true)end)
+    local aiButton=button(nav,'Deploy',607,12,160,46,'AI 출격',function()self:deploy(false)end)
+    accent(aiButton,true)
+    self.soloButtons={openButton,trainButton,aiButton}
     local lastSize,avatar,locked,prevMode
     local hidden={}
     local function hideAvatar(char,freeze)

@@ -220,6 +220,54 @@ if mode=='mock' then
  end
  assert(live==6 and peak==1)
  print('PASS dynamic garage scale, opponent selector, AI meshes, weapons, training and rematch')
+ local client,peer={Name='Local'},{Name='Remote'}
+ local incoming={}
+ local server=modules.DuelHub.new(Combat,Net,function(p,...)
+    if p==client then table.insert(incoming,{...}) end
+ end)
+ local function pump()
+    while #sent+#incoming>0 do
+        while #sent>0 do server:message(client,table.unpack(table.remove(sent,1))) end
+        while #incoming>0 do mockWire.OnClientEvent.fn(table.unpack(table.remove(incoming,1))) end
+    end
+ end
+ local function advance(n)
+    for _=1,n do playFrames(1);pump();server:step(1/60);pump() end
+ end
+ click('Duel');pump();assert(dock.waiting and server.line.player==client)
+ click('Duel');pump();assert(not dock.waiting and not server.line and ready)
+ server:message(peer,'join',0,{1,3,2,6,2})
+ click('Duel');pump()
+ local session=server.links[client]
+ local function round()
+    server:message(peer,'ready',session.id);pump()
+    assert(match.seat==2 and g.count=='3' and g.a.z==-48 and g.rival=='Remote')
+    assert(g.b.frame==Combat.frames[1] and g.b.mid==3 and g.b.rid==2)
+    for _=1,3 do server:step(1);pump();playFrames(1) end
+    assert(match.live and not g.count)
+ end
+ round()
+ if not tracking then press('Q') end
+ press('W');advance(20);release('W')
+ assert(g.a.z>-48 and g.assist)
+ press('Unknown','MouseButton1');release('Unknown','MouseButton1');advance(55)
+ assert(g.b.hp<g.b.maxHp and g.b.hp==session.g.a.hp)
+ press('Unknown','MouseButton2');advance(1);assert(session.input[2].guard)
+ release('Unknown','MouseButton2');advance(1);assert(not session.input[2].guard)
+ press('F');advance(3);assert(session.input[2].lock)
+ press('Q');advance(3);assert(not session.input[2].lock)
+ press('V');advance(1);press('V')
+ press('P');local stamp=g.time;advance(10)
+ assert(paused and g.time>stamp and session.input[2].x==0 and session.input[2].z==0)
+ session.g.a.hp=0;advance(3)
+ assert(g.result=='WIN' and not paused)
+ press('R');pump();assert(g.vote)
+ server:message(peer,'again',session.id);pump();round()
+ press('P');playFrames(1);click('Return');pump();playFrames(2)
+ assert(ready and not match and not server.links[peer] and session.g.result=='WIN')
+ click('Training');playFrames(2);assert(not g.pvp and g.b.profile)
+ press('P');click('Return');playFrames(2)
+ print('PASS Pilot + Hub seat 2: queue, controls, shots, tracking, menu, KO, rematch, forfeit and solo return')
  print('PASS paint texels changed',changed,'save, cancel, presets, rotation, zoom, training, dispatch, return')
 end
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')

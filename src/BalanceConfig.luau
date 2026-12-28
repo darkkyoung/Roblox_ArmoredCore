@@ -1,4 +1,4 @@
--- MECHFIGHT 0.5.1 | Studio 편집 모드에서 수정하고 F5로 다시 실행하세요.
+-- MECHFIGHT 0.6 | Studio 편집 모드에서 수정하고 F5로 다시 실행하세요.
 -- 순서는 메시 ID와 연결됩니다. 기체와 무기의 순서, code, tip은 유지하세요.
 -- hp 장갑 / speed 보행 ST/s / accel 가감속 % / turn 선회 % / dash 돌진 속도 %
 -- regen 초당 추력 회복 / cool 초당 냉각 / guard 가드 피해 감소 % / resist 넉백 저항 %
@@ -59,4 +59,6 @@ B.drive={accel=103,brake=125,burstBrake=240,turn=3.85,keyTurn=2.32,mouse=.0036,
 B.rules={guardDrain=8,guardArc=1.16,parryTime=.18,guardBreak=.61,parryStun=.67,
     rangedDrain=2,hotReset=32,shotCooling=1,burstGap=.083,hitStop=.078,guardStop=.048,
     sawStop=.017,hitStun=.39,sawStun=.065,guardPush=18,parryPush=58,shotPush=1.55}
+-- Q 원거리 보조. 시야각은 조준축 기준 좌우 각도, 감도는 기본값의 비율.
+B.aim={degrees=7,sensitivity=.75}
 return B

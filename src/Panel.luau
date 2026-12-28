@@ -113,7 +113,7 @@ function Panel.new(player)
 	local alert=txt(scope,'Warning',-148,-34,396,25,'',18,orange,center)
 	local hit=txt(scope,'Damage',81,20,180,22,'',17,orange)
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
-	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 추적',14,ink,center)
+	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 보조',14,ink,center)
 	local card=dock('Round',.5,.755,.5,.5,536,139,true)
 	box(card,'Rule',0,0,536,3,orange)
 	local title=txt(card,'Title',0,9,536,36,'',26,ink,center)
@@ -127,6 +127,9 @@ function Panel.new(player)
 	end
 	local lastSize,damage,hold=nil,'',0
 	local self={}
+    local countdown=dock('Countdown',.5,.365,.5,.5,354,56,true)
+    local call=txt(countdown,'Count',0,0,354,56,'',22,orange,center)
+    countdown.Visible=false
     local function button(parent,name,x,y,w,h,label,tint,fg)
         local b=Instance.new('TextButton')
         b.Name=name;b.Text=label;b.Font=Enum.Font.GothamBold;b.TextSize=17
@@ -164,20 +167,28 @@ function Panel.new(player)
             stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
         end
 		cab.Visible=first;deck.Visible=first;lamp.Visible=first
-		rival.Text='AI   /   '..b.frame.code..'   '..b.frame.name
+		rival.Text=g.pvp and ('PVP   '..b.frame.code..'   '..string.sub(g.rival,1,14)) or ('AI   /   '..b.frame.code..'   '..b.frame.name)
+        countdown.Visible=g.count~=nil
+        if g.count then call.Text='DUEL     /     '..g.count end
+        change.Visible=not g.pvp or g.result~=nil
+        home.Text=g.pvp and not g.result and '기권 후 격납고로' or '격납고로 복귀'
         hp(a.hp/a.maxHp);enemyHp(b.hp/b.maxHp);heat(a.heat*.01);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
 		speed.Text=string.format('%.0f ST/s    •    %s',math.sqrt(a.vx*a.vx+a.vz*a.vz),a.guard and 'GUARD' or a.punchCD>0 and string.format('M0%d  %.1fs',a.mid,a.punchCD) or ('M0'..a.mid..'  READY'))
 		heatTxt.Text=string.format('HEAT   %d%%     %s',a.heat,a.hot and 'COOLING' or '')
 		boostTxt.Text=string.format('THRUST   %d%%    %s',a.energy,a.boostCD>0 and string.format('%.1fs',a.boostCD) or '')
-		mode.Text=(first and 'COCKPIT' or 'CHASE')..(lock and '    /    TRACK' or '    /    MANUAL')
+		mode.Text=(first and 'COCKPIT' or 'CHASE')..'    /    '..(not lock and 'MANUAL' or melee and 'TRACK' or g.assist and 'ASSIST +' or 'ASSIST')
+        if g.pvp then
+            local seconds=math.max(0,math.ceil(g.remaining or 180))
+            mode.Text=mode.Text..string.format('    %d:%02d',math.floor(seconds/60),seconds%60)
+        end
 		range.Text=string.format('%.0f ST',d)
 		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
 		weapon.Text=(melee and a.tool.label or a.gun.label)..'   [F]'
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.5.1    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.6    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
@@ -187,17 +198,26 @@ function Panel.new(player)
         card.Visible=not ready and (paused or g.result~=nil)
         
         enemy.Visible=not ready;status.Visible=not ready;arm.Visible=not ready
-        scope.Visible=not ready and not card.Visible
+        scope.Visible=not ready and not card.Visible and not g.count
 		if ready then
 			title.Text='MECHFIGHT   /   IRON PIT'
-			note.Text='WASD 이동   •   마우스 좌우 조준   •   Q 자동 추적   •   V 시점'
+			note.Text='WASD 이동   •   마우스 좌우 조준   •   Q 조준 보조   •   V 시점'
 			start.Text='[ SPACE ]   전투 시작'
 		elseif g.result then
 			title.Text=g.result=='WIN' and '승리   /   K.O.' or (g.result=='DRAW' and '동시 파괴' or '패배   /   K.O.')
 			note.Text=string.format('교전 시간 %.1f초    •    남은 장갑 %d',g.time,a.hp)
 			start.Text='[ R ]   재경기'
+            if g.pvp then
+                local reason=({ko='K.O.',time='시간 종료',forfeit='기권',disconnect='연결 종료'})[g.reason] or 'DUEL'
+                title.Text=(g.result=='WIN' and '승리' or g.result=='DRAW' and '무승부' or '패배')..'   /   '..reason
+                start.Text=g.closed and '재경기 종료   ·   격납고로 돌아가세요' or g.vote or '[ R ]   재경기 요청'
+            end
 		elseif paused then
 			title.Text='일시 정지';note.Text='R 재시작    •    V 시점 전환';start.Text='[ P ]   계속'
+            if g.pvp then
+                title.Text='DUEL   /   경기 진행 중';note.Text='메뉴를 열어도 상대는 계속 움직입니다.'
+                start.Text='[ P ]   전투로'
+            end
 		end
 		help.Visible=not ready and (paused or (not g.result and time<10))
 	end

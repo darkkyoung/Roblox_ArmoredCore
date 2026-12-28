@@ -6,6 +6,9 @@ local Sound=game:GetService('SoundService')
 local Gui=game:GetService('GuiService')
 local Starter=game:GetService('StarterGui')
 local Combat=require(RS:WaitForChild('Combat'))
+local Net=require(RS:WaitForChild('DuelNet'))
+local wire=RS:WaitForChild('DuelWire')
+local match
 local Rig=require(RS:WaitForChild('Rig'))
 local Panel=require(RS:WaitForChild('Panel'))
 local Finish=require(RS:WaitForChild('Finish'))
@@ -177,25 +180,85 @@ dock.start=begin
 -- The combat yaw turns the red opponent toward the pilot on the first tick.
 local rival=scene:WaitForChild('Breaker12')
 local installed
-dock.prepare=function(index)
+local function fitRival(index,enemy,paint,mark)
     if index==installed then return end
-    local enemy=Combat.new(nil,nil,nil,index).b
     local model=pristine:Clone()
     model.Name='Breaker12'
-    Brawler.install(model,enemy,'932F27','F5F4EB')
+    Brawler.install(model,enemy,paint,mark)
     local rig=Rig.new(model,false)
     Mill.rebind(model,'Breaker12')
     rival:Destroy()
     rival=model;model.Parent=scene;rigs[2]=rig;installed=index
 end
-ui.refit=function(garage)
-    if ready or not (paused or g.result) then return end
+dock.prepare=function(index)
+    fitRival(index,Combat.new(nil,nil,nil,index).b,'932F27','F5F4EB')
+end
+local function returnHome(garage)
+    match=nil
+    dock:setQueue(nil)
     clearFlights();reset()
     ready=true;first=false;rigs[1]:cockpit(false)
     ui:show(false)
     dock:home()
     if garage then dock:open() end
 end
+ui.refit=function(garage)
+    if ready or (match and match.loading) or not (paused or g.result) then return end
+    if match then
+        if garage and not g.result then return end
+        if not g.closed then wire:FireServer('leave',match.id) end
+    end
+    returnHome(garage)
+end
+dock.join=function(build) wire:FireServer('join',0,table.clone(build)) end
+dock.cancelQueue=function()
+    dock:setQueue('대기 취소 중…',false)
+    wire:FireServer('cancel',0)
+end
+local function receive(kind,id,x,y,z,name)
+    if kind=='waiting' then return end
+    if kind=='back' then
+        if not dock.waiting and (not match or match.id~=id) then return end
+        if match and match.loading then match.aborted=true;return end
+        returnHome(false)
+        dock:message(x=='timeout' and '대기 시간 종료' or x=='invalid' and '장비를 다시 선택하세요' or '대전 취소')
+        return
+    end
+    if kind=='prepare' then
+        if not dock.waiting and not (match and g.result) then wire:FireServer('leave',id);return end
+        local state={id=id,seat=x,seq=0,elapsed=0,history={},loading=true}
+        match=state
+        dock:setQueue('상대 기체 준비 중…',false)
+        local view=Net.view(Combat,x,y,z)
+        local other=x==1 and z or y
+        local ok,err=pcall(fitRival,'P'..table.concat(other,'-'),view.b,dock:colors(other))
+        state.loading=false
+        if state.aborted or not ok then
+            if not ok then warn('Duel assembly',err);wire:FireServer('leave',id) end
+            returnHome(false);dock:message('결투 준비 취소');return
+        end
+        clearFlights();reset();g=view;g.rival=name;g.count='상대 준비 중';yaw=g.a.yaw
+        dock:versus();ui:show(true);ui:practice(false)
+        wire:FireServer('ready',id)
+        return
+    end
+    if not match or match.id~=id then return end
+    if kind=='count' then g.count=tostring(x)
+    elseif kind=='go' then g.count=nil;match.live=true;clear()
+    elseif kind=='state' or kind=='over' then
+        Net.receive(g,match.seat,x)
+        if kind=='over' then
+            match.live=false;g.reason=y;g.count=nil;paused=false;clear()
+            table.clear(match.history)
+        else
+            g.remaining=z
+            while match.history[1] and match.history[1].seq<=y do table.remove(match.history,1) end
+        end
+    elseif kind=='vote' then
+        g.vote=x==match.seat and '상대의 재경기 응답 대기 중' or '[ R ]   상대가 재경기를 요청했습니다'
+    elseif kind=='closed' then g.closed=true end
+end
+wire.OnClientEvent:Connect(receive)
 dock.apply=function(nextChoice,paint,accent)
     local same=true
     for j=1,5 do if choice[j]~=nextChoice[j] then same=false end end
@@ -217,7 +280,7 @@ dock.apply=function(nextChoice,paint,accent)
 end
 local function stop()
     dock.drag=false
-	if not ready and not g.result then paused=true end
+	if not ready and not g.result and not g.count then paused=true end
 	clear()
 end
 Input.WindowFocusReleased:Connect(stop)
@@ -225,12 +288,16 @@ Gui.MenuOpened:Connect(stop)
 Input.InputBegan:Connect(function(input,used)
 	if used or Gui.MenuIsOpen or Input:GetFocusedTextBox() then return end
 	if ready then dock:input(input);return end
+    if g.count or (match and match.loading) then return end
 	local key=input.KeyCode
 	if key==K.V then
 		first=not first;rigs[1]:cockpit(first)
 	elseif key==K.Q then tracking=not tracking
 	
-	elseif key==K.R and (paused or g.result) then begin()
+	elseif key==K.R and (paused or g.result) then
+        if match then
+            if g.result and not g.closed then wire:FireServer('again',match.id) end
+        else begin() end
 	elseif key==K.P and not ready and not g.result then paused=not paused;clear()
 	elseif not paused and not ready and not g.result then
 		if input.UserInputType==T.MouseButton1 then
@@ -332,12 +399,11 @@ for _,model in scene:WaitForChild('Cover'):GetChildren() do
 	local pivot=model:WaitForChild('Mold').Position
 	table.insert(occluded,{x=pivot.X,z=pivot.Z,parts=model:GetChildren(),fade=false})
 end
-local function camera(dt,d)
-	local a=g.a
+local function camera(dt,d,a)
 	local cam=workspace.CurrentCamera
 	if not cam then return end
 	cam.CameraType=Enum.CameraType.Scriptable
-	local active=not paused and not ready and not g.result and not Gui.MenuIsOpen
+	local active=not paused and not ready and not g.count and not g.result and not Gui.MenuIsOpen
 	Input.MouseBehavior=active and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 	Input.MouseIconEnabled=not active
 	local face=C(a.x,0,a.z)*A(0,-a.yaw,0)
@@ -372,9 +438,51 @@ local function camera(dt,d)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
 	shake*=math.exp(-dt*10);kick*=math.exp(-dt*15);fovKick*=math.exp(-dt*8)
 end
+local function steering(dt)
+    if not (tracking and melee) then
+        local mouse=Input:GetMouseDelta().X
+        yaw=Combat.wrap(yaw+Combat.manual(g.a,g.b,mouse,key(K.Right)-key(K.Left),dt,tracking))
+    end
+end
+local function networkFrame(dt)
+    local m=match
+    if not m.live or g.result then return g.a,g.b end
+    if not paused then
+        if tracking and melee then yaw=Combat.follow(g.a,g.b,dt) else steering(dt) end
+    end
+    m.elapsed+=dt
+    local guard=held.guard==true
+    if m.elapsed>=1/30 or punch or dash or held.tap or held.cancel or guard~=(m.lastGuard==true) then
+        m.lastGuard=guard
+        m.seq+=1
+        local cmd={seq=m.seq,x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),yaw=yaw,
+            ticks=math.max(1,math.round(m.elapsed/Combat.dt)),melee=melee,lock=tracking and melee and not paused,
+            guard=guard,dash=dash,tap=punch or held.tap==true,
+            hold=held.fire==true or held.saw==true,cancel=held.cancel==true or paused}
+        wire:FireServer('input',m.id,cmd)
+        table.insert(m.history,cmd)
+        if #m.history>6 then table.remove(m.history,1) end
+        m.elapsed=0;punch=false;dash=false;held.tap=false;held.cancel=false
+    end
+    local actor=Net.forecast(Combat,g,m.history)
+    -- Smooth displayed motion between snapshots. Never feed these poses back into damage tests.
+    local function blend(index,target)
+        local last=m[index]
+        local weight=1-math.exp(-dt*45)
+        if last and math.abs(last.x-target.x)+math.abs(last.z-target.z)<9 then
+            for _,k in {'x','z','walk','spin'} do target[k]=last[k]+(target[k]-last[k])*weight end
+            target.yaw=Combat.wrap(last.yaw+Combat.wrap(target.yaw-last.yaw)*weight)
+        end
+        m[index]=target
+        return target
+    end
+    blend('pilot',actor)
+    actor.yaw=yaw
+    return actor,blend('enemy',table.clone(g.b))
+end
 Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,function(dt)
 	dt=math.min(dt,.1)
-	if paused then dt=0 end
+	if paused and not match then dt=0 end
 	clock+=dt
 	dock:tick()
     if ready then
@@ -389,21 +497,17 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
         end
         return
     end
-    Mill.step(clock);Audio.mix(g.a.z,first,paused)
-	if not paused and not ready and not g.result then
-		if not tracking then
-			local turn=g.a.frame.turn/100
-			yaw=Combat.wrap(yaw+(Input:GetMouseDelta().X*Combat.drive.mouse+(key(K.Right)-key(K.Left))*dt*Combat.drive.keyTurn)*turn)
-		end
+    Mill.step(clock);Audio.mix(g.a.z,first,paused and not match)
+    local pilotPose,enemyPose=g.a,g.b
+    if match then
+        pilotPose,enemyPose=networkFrame(dt)
+    elseif not paused and not g.result then
+        steering(dt)
 		lag+=dt
 		local u={x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),guard=held.guard}
 		while lag>=Combat.dt do
 			lag-=Combat.dt
-			if tracking then
-				local _,delta=Combat.relative(g.a,g.b)
-				local turn=Combat.dt*Combat.drive.turn*(g.a.frame.turn/100)
-				yaw=Combat.wrap(g.a.yaw+clamp(delta,-turn,turn))
-			end
+            if tracking and melee then yaw=Combat.follow(g.a,g.b,Combat.dt) end
 			u.fire=not melee and (held.fire or held.tap) and not held.guard
 			u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash
 			local canConsume=g.stop<=0
@@ -412,7 +516,7 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 		end
 	end
 	if g.result then ko+=dt end
-	rigs[1]:draw(g.a,dt,ko,ready);rigs[2]:draw(g.b,dt,ko,ready)
+	rigs[1]:draw(pilotPose,dt,ko,ready);rigs[2]:draw(enemyPose,dt,ko,ready)
 	Mill.ground()
 	light.Brightness*=math.exp(-dt*24)
 	ventTimer-=dt
@@ -438,8 +542,9 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
             f.part.Transparency=0
         end
     end
-	local d,angle=Combat.relative(g.a,g.b)
-	camera(dt,d)
+	local d,angle=Combat.relative(pilotPose,enemyPose)
+    g.assist=tracking and not melee and Combat.assist(pilotPose,enemyPose)
+    camera(dt,d,pilotPose)
 	local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
 	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
     clearShot=clearShot and d<=g.a.gun.reach

@@ -13,7 +13,8 @@ for f in src/*.luau tests/*.luau build/Enamel.luau build/Strip*.luau; do luau-co
 luau tests/duel.luau
 luau tests/routes.luau
 luau tests/balance.luau
-rojo build -o dist/Mechfight-v0.5.1.rbxl
+luau tests/duel06.luau
+rojo build -o dist/Mechfight-v0.6.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
 python3 tests/asset.py

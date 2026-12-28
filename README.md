@@ -1,8 +1,12 @@
-# FILAMENT · MECHFIGHT v0.5.1
+# FILAMENT · MECHFIGHT v0.6
 
-[**Mechfight-v0.5.1.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.1.rbxl) · [밸런스 조정 안내](docs/v0.5.1.md) · [v0.5 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [격납고 사용법](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
+[**Mechfight-v0.6.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.6.rbxl) · [1대1 결투 테스트 안내](docs/v0.6.md)
 
-**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 싱글 플레이 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 네 가지 전술을 구사하는 AI 중 하나와 맞붙는다.
+[이전 v0.5.1 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.1.rbxl) · [밸런스 조정 안내](docs/v0.5.1.md) · [v0.5 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [격납고 사용법](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
+
+**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 PvP·AI 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 같은 서버의 플레이어나 네 종류의 AI와 맞붙는다.
+
+**v0.6**에서 격납고에 1대1 결투를 추가했다. Q를 켜면 근접은 자동 추적, 원거리는 조준점 근처에서 마우스 감도만 낮아진다. 승패와 피해 판정은 PvP 서버가 처리한다.
 
 **v0.5.1**에서 기체별 이동 속도, 가감속, 선회, 돌진, 가드와 넉백 저항을 구분했다. Studio의 `ReplicatedStorage → BalanceConfig`에서 [설정값](src/BalanceConfig.luau)을 조정하고 F5로 다시 시작하면 정비소와 전투에 함께 적용된다.
 
@@ -11,6 +15,10 @@
 격납고 배치 데이터와 기체를 사용한 Blender 미리보기다. Studio의 조명, 도장, 자세와는 차이가 있으며 아바타와 UI는 생략했다.
 
 ## 실행
+
+**PvP**는 Studio의 Server & Clients에서 클라이언트 2개로 시작한다. 두 창에서 각각 **저장 · 장착 → 격납고 → 1대1 결투**를 누른다. 전투 중 P는 메뉴를 열고 경기는 계속된다. 종료 후 두 명 모두 R을 누르면 재경기한다.
+
+**AI전**
 
 1. 다운로드한 RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 기체를 조립하는 동안 격납고를 걸어볼 수 있다.
 2. 왼쪽 기체 앞에서 **E**를 누르거나 하단 **정비소**를 클릭한다. 기체, 근접, 원거리, 도색을 선택한다. 프리셋 네 칸은 이번 플레이 동안 유지된다.
@@ -23,8 +31,8 @@
 | 우클릭 | 정면 방어, 강타 직전에 누르면 패링 |
 | F | 근접과 원거리 전환. 전환한 뒤 새로 클릭해 공격 |
 | WASD / Shift | 이동 / 돌진 |
-| V / Q | 1·3인칭 전환 / 자동 추적 전환 |
-| P / R | 일시 정지·재개 / 정지 또는 종료 후 같은 조합으로 재시작 |
+| V / Q | 1·3인칭 전환 / 근접 추적·원거리 보조 켜기 또는 끄기 |
+| P / R | AI 일시 정지 또는 PvP 메뉴 / AI 재시작 또는 PvP 재경기 신청 |
 
 ## 빌드
 
