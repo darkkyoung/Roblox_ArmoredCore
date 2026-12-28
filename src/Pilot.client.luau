@@ -154,7 +154,7 @@ local function clear()
 	table.clear(held);punch=false;dash=false
 end
 local function reset()
-	g=Combat.new(table.unpack(choice));lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
+	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
 	ready=false;paused=false;melee=false;changeTime=-1;clear()
 	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
@@ -173,6 +173,21 @@ local function begin()
     ui:practice(dock.training)
 end
 dock.start=begin
+-- Build from the same unposed, forward-facing template as the pilot.
+-- The combat yaw turns the red opponent toward the pilot on the first tick.
+local rival=scene:WaitForChild('Breaker12')
+local installed
+dock.prepare=function(index)
+    if index==installed then return end
+    local enemy=Combat.new(nil,nil,nil,index).b
+    local model=pristine:Clone()
+    model.Name='Breaker12'
+    Brawler.install(model,enemy,'932F27','F5F4EB')
+    local rig=Rig.new(model,false)
+    Mill.rebind(model,'Breaker12')
+    rival:Destroy()
+    rival=model;model.Parent=scene;rigs[2]=rig;installed=index
+end
 ui.refit=function(garage)
     if ready or not (paused or g.result) then return end
     clearFlights();reset()
@@ -185,7 +200,7 @@ dock.apply=function(nextChoice,paint,accent)
     local same=true
     for j=1,5 do if choice[j]~=nextChoice[j] then same=false end end
     if same then return true,detailed end
-    local candidate=Combat.new(table.unpack(nextChoice))
+    local candidate=Combat.new(nextChoice[1],nextChoice[2],nextChoice[3],dock.opponent)
     local model=pristine:Clone()
     local ok,style,rig=pcall(function()
         local result=Brawler.install(model,candidate.a,paint,accent)
@@ -253,7 +268,8 @@ local function event(e)
         local part=fxPart();part.Color=orange;part.Size=V(.36,.36,1.54)
         table.insert(flights,{part=part,from=from,to=to,start=g.time,duration=e.v})
         if e.first then
-            flare(from,4);puff(from,6,1.2);play('cannon',.51,.63);shake=.35
+            flare(from,4);puff(from,6,1.2);play('cannon',.51*vol,.63)
+            if near then shake=.35 end
         end
     elseif k=='blast' then
         local at=V(e.x,7.7,e.z)
@@ -265,17 +281,18 @@ local function event(e)
         local len=(to-from).Magnitude
         if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.068,.087) end
         if e.first then
-            play('cannon',.54,.71);burst(from,dir,orange,1.8);puff(from,4,1.3)
-            flare(from,4);shake=.41;kick+=.014
+            play('cannon',.54*vol,.71);burst(from,dir,orange,1.8);puff(from,4,1.3)
+            flare(from,4)
+            if near then shake=.41;kick+=.014 end
         end
-        if b or e.v<68 then sparks(to,5,orange,18) end
+        if b or e.v<a.gun.reach then sparks(to,5,orange,18) end
     elseif k=='gun' then
 		local to=b and V(b.x,7.8,b.z)-dir*2.8 or pos+dir*e.v
 		local from=model.muzzle
 		local len=(to-from).Magnitude
 		if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.092,.074) end
 		flare(from,2.35);sparks(from,4,orange,8);burst(from,dir,orange,.88);puff(from,2,.67)
-		if b or e.v<219 then sparks(to,8,orange,20);shards(to,2,dir*-1);burst(to,dir,orange,.68) end
+		if b or e.v<a.gun.reach-1 then sparks(to,8,orange,20);shards(to,2,dir*-1);burst(to,dir,orange,.68) end
 		play('cannon',.28*vol,a.rid==2 and 1.17 or .9)
 		if near then shake=math.max(shake,.14);kick+=.004 end
 	elseif k=='step' then
@@ -375,7 +392,8 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
     Mill.step(clock);Audio.mix(g.a.z,first,paused)
 	if not paused and not ready and not g.result then
 		if not tracking then
-			yaw=Combat.wrap(yaw+Input:GetMouseDelta().X*.0036+(key(K.Right)-key(K.Left))*dt*2.32)
+			local turn=g.a.frame.turn/100
+			yaw=Combat.wrap(yaw+(Input:GetMouseDelta().X*Combat.drive.mouse+(key(K.Right)-key(K.Left))*dt*Combat.drive.keyTurn)*turn)
 		end
 		lag+=dt
 		local u={x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),guard=held.guard}
@@ -383,7 +401,8 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 			lag-=Combat.dt
 			if tracking then
 				local _,delta=Combat.relative(g.a,g.b)
-				yaw=Combat.wrap(g.a.yaw+clamp(delta,-Combat.dt*3.85,Combat.dt*3.85))
+				local turn=Combat.dt*Combat.drive.turn*(g.a.frame.turn/100)
+				yaw=Combat.wrap(g.a.yaw+clamp(delta,-turn,turn))
 			end
 			u.fire=not melee and (held.fire or held.tap) and not held.guard
 			u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash

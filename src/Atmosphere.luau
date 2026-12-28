@@ -90,9 +90,9 @@ local function soles(scene)
 		end
 	end
 end
-function Mill.rebind(model)
+function Mill.rebind(model,unit)
     for _,c in contacts do
-        if c.unit~='Foundry07' then continue end
+        if c.unit~=(unit or 'Foundry07') then continue end
         local sole
         for _,p in model:WaitForChild(c.side):GetChildren() do
             if p.Name~='Joint' and (not sole or p.CFrame.Position.Y<sole.CFrame.Position.Y) then sole=p end
@@ -117,7 +117,7 @@ function Mill.init(scene)
 	-- Older Studio builds lack this property. LightingStyle and shadows live in the place.
 	local lighting=game:GetService('Lighting')
 	local ao=pcall(function() lighting.AmbientOcclusionIntensity=1.15 end)
-	print('MECHFIGHT 0.5 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
+	print('MECHFIGHT 0.5.1 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
 	for _,p in scene:WaitForChild('HotWorks'):GetChildren() do
 		if p.Name=='Diffuser' then
 			-- Sparse suspended dust under the high-bay fixtures.

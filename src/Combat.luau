@@ -4,41 +4,26 @@ local sin,cos,sqrt,abs,clamp = math.sin,math.cos,math.sqrt,math.abs,math.clamp
 for _,x in {-40,40} do
 	for _,z in {-29,29} do table.insert(C.covers,{x=x,z=z}) end
 end
--- Same motor, acceleration, turn rates and collision hull for every chassis.
-C.frames={
- {code='L03',name='SWIFT',label='경량형',hp=820,regen=23,cool=21,info='장갑 820   ·   추력 회복 빠름'},
- {code='D07',name='FOUNDRY',label='균형형',hp=1000,regen=16,cool=21,info='장갑 1000   ·   표준형'},
- {code='H09',name='ANVIL',label='중량형',hp=1260,regen=12,cool=18,info='장갑 1260   ·   추력 회복 느림'},
- {code='S14',name='KILN',label='화력지원형',hp=920,regen=14,cool=31,info='장갑 920   ·   고속 냉각'},
-}
-C.tools={
- {label='유압 펀치',info='기본 강타   ·   균형 잡힌 반동',wind=.27,cd=1.04,heat=13,dmg=236,force=76,drain=19,reach=16.4},
- {label='중공업 해머',info='내려치기   ·   가드 압박',wind=.49,cd=1.61,heat=24,dmg=345,force=92,drain=52,reach=16.7},
- {label='회전 절단기',info='누르는 동안 연속 절단   ·   고발열',wind=.14,cd=.58,heat=11,dmg=54,force=9,drain=6,reach=16},
- {label='유압 충격기',info='전진 타격   ·   강한 넉백',wind=.36,cd=1.46,heat=22,dmg=260,force=132,drain=27,reach=18.5},
-}
-C.guns={
- {label='회전 기관포',info='지속 연사   ·   발열 주의',cd=.098,heat=7.7,dmg=19,reach=220,tip=7.42},
- {label='중형 캐논',info='3점사   ·   중거리 집중 사격',cd=.69,heat=8,dmg=41,reach=180,tip=7.76},
- {label='산탄포',info='7갈래 확산   ·   근거리 특화',cd=.85,heat=27,dmg=29,reach=68,tip=6.72},
- {label='일제 발사기',info='4발 일제 사격   ·   지연 폭발',cd=1.56,heat=39,dmg=62,reach=156,tip=6.4},
-}
-local function mech(id,z,yaw)
-	return {id=id,x=0,z=z,yaw=yaw,vx=0,vz=0,kx=0,kz=0,hp=1000,heat=0,energy=100,hot=false,
-		stun=0,guard=false,guardTime=0,dash=0,boostCD=0,gunCD=0,punchCD=0,punch=0,
-		charge=id==1 and .27 or .54,flash=0,hurt=0,hit=0,spin=0,walk=0,steps=0,
-		queued=0}
+local B=if game then require(game:GetService('ReplicatedStorage'):WaitForChild('BalanceConfig')) else require('./BalanceConfig')
+C.frames,C.tools,C.guns,C.bots=B.frames,B.tools,B.guns,B.bots
+C.defaultBot=B.defaultBot
+local drive,rules=B.drive,B.rules
+C.drive=drive
+local function mech(id,z,yaw,frame,tool,gun)
+    local f,t,w=B.frames[frame],B.tools[tool],B.guns[gun]
+    return {id=id,x=0,z=z,yaw=yaw,vx=0,vz=0,kx=0,kz=0,hp=f.hp,maxHp=f.hp,heat=0,energy=100,hot=false,
+        stun=0,guard=false,guardTime=0,dash=0,boostCD=0,gunCD=0,punchCD=0,punch=0,
+        frame=f,tool=t,gun=w,mid=tool,rid=gun,charge=t.wind,flash=0,hurt=0,hit=0,spin=0,walk=0,steps=0,queued=0}
 end
-function C.new(frame,tool,gun)
- local a=mech(1,48,0)
- a.frame=C.frames[frame or 2]
- a.tool=C.tools[tool or 1]
- a.gun=C.guns[gun or 1]
- a.hp=a.frame.hp
- a.charge=a.tool.wind
- a.mid=tool or 1
- a.rid=gun or 1
- return {a=a,salvos={},b=mech(2,-48,math.pi),time=0,stop=0,events={},result=nil}
+function C.new(frame,tool,gun,opponent)
+    local a=mech(1,48,0,frame or 2,tool or 1,gun or 1)
+    local index=opponent or B.defaultBot
+    local profile=B.bots[index]
+    local b=mech(2,-48,math.pi,index,profile.melee,profile.ranged)
+    b.profile=profile
+    b.charge+=profile.telegraph or 0
+    if profile.hp>0 then b.hp=profile.hp;b.maxHp=b.hp end
+    return {a=a,salvos={},b=b,time=0,stop=0,events={},result=nil}
 end
 function C.wrap(t) return math.atan2(sin(t),cos(t)) end
 function C.relative(a,b)
@@ -88,7 +73,8 @@ end
 local function ai(g,a,b,h)
 	local d,ang=C.relative(a,b)
 	local _,block=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,4.6)
-	local u={yaw=a.yaw+clamp(ang,-h*2.9,h*2.9),x=0,z=0}
+	local turn=h*drive.turn*(a.frame.turn/100)
+	local u={yaw=a.yaw+clamp(ang,-turn,turn),x=0,z=0}
 	local t=g.time
 	if block then
 		-- Choose a visible outside corner which shortens the remaining route.
@@ -111,24 +97,45 @@ local function ai(g,a,b,h)
 		end
 		if best==math.huge then u.x=1 end
 	else
-		local aggressive=t%9<5.8
-		u.z=d>34 and 1 or (aggressive and (d>12 and 1 or 0) or (d<25 and -.72 or 0))
-		u.x=(math.floor(t/2.6)%2==0 and 1 or -1)*(d<17 and .18 or .48)
-		u.guard=b.punch>.06 and b.punch<.24 and d<17 and t%4<1.65
-		u.punch=d<14.7 and abs(ang)<.56 and not u.guard
-		u.fire=abs(ang)<.085 and d>16 and t%3.35>2.04
-		u.dash=aggressive and abs(ang)<.16 and d>26 and d<42 and a.energy>53
-	end
-	return u
+		local p=a.profile
+        local phase=(t%p.period)/p.period
+        local side=math.floor(2*t/p.period)%2==0 and 1 or -1
+        local close=math.max(12.35,a.tool.reach-1.7)
+        local range=math.min(p.range,a.gun.reach*.78)
+        local safe=math.min(1.4,math.max(.2,range*.065))
+        local incoming=b.punch>.38 and b.punch<.68 and d<b.tool.reach+2
+        local defensive=(t%4)<4*p.guardDuty and a.energy>10
+        local code=a.frame.code
+        local retreat=code=='S14' or (code=='L03' and phase>.65) or (code=='D07' and phase>.645)
+        if retreat and code~='S14' then range=25 end
+        u.z=d>range+safe and 1 or (retreat and d<range-safe and -.8 or 0)
+        u.x=side*p.strafe*(d<close and .38 or 1)
+        u.guard=defensive and incoming
+        if code=='H09' then
+            u.guard=u.guard or (defensive and b.gunCD>0 and d>close and d<46 and phase<.55)
+            if d>close then u.z=1 end
+        end
+        u.punch=d<close and abs(ang)<.56 and not u.guard
+        u.fire=not u.punch and not u.guard and abs(ang)<.085 and d<=a.gun.reach
+            and t%3.35>=3.35*(1-p.fireDuty)
+        if a.burst then u.punch=false end
+        local rush=d>26 and d<42 and not retreat
+        local dodge=code=='L03' and (b.flash>0 or incoming) and d<40 and a.punch<=0
+        local escape=code=='S14' and d<27 and a.punch<=0 and a.tool.reach<d
+        u.dash=(rush or dodge or escape) and abs(ang)<.3 and a.energy>53 and not u.guard and not a.burst
+        if u.dash and dodge then u.x=side;u.z=0;u.punch=false
+        elseif u.dash and escape then u.x=0;u.z=-1 end
+    end
+    return u
 end
 local timers={'stun','dash','boostCD','gunCD','punchCD','flash','hurt','hit','queued'}
 local function update(g,a,u,h)
 	for _,k in timers do a[k]=math.max(0,a[k]-h) end
 	a.yaw=u.yaw or a.yaw
 	if u.punch then a.queued=.135 end
-	a.heat=math.max(0,a.heat-h*(a.gunCD>0 and 1 or (a.frame and a.frame.cool or 21)))
-	if a.heat<=32 then a.hot=false end
-	if a.dash<=0 then a.energy=math.min(100,a.energy+h*(a.guard and 0 or (a.frame and a.frame.regen or 16))) end
+	a.heat=math.max(0,a.heat-h*(a.gunCD>0 and rules.shotCooling or a.frame.cool))
+	if a.heat<=rules.hotReset then a.hot=false end
+	if a.dash<=0 then a.energy=math.min(100,a.energy+h*(a.guard and 0 or a.frame.regen)) end
 	local x,z=u.x or 0,u.z or 0
 	local n=math.max(1,sqrt(x*x+z*z));x/=n;z/=n
 	local fx,fz=sin(a.yaw),-cos(a.yaw)
@@ -140,23 +147,24 @@ local function update(g,a,u,h)
 	a.guard=ready and u.guard==true and a.energy>1
 	a.guardTime=a.guard and a.guardTime+h or 0
 	if a.guard then
-		a.energy=math.max(0,a.energy-8*h)
+		a.energy=math.max(0,a.energy-rules.guardDrain*h)
 	elseif ready then
-		if u.dash and a.boostCD<=0 and a.energy>=34 then
+		if u.dash and a.boostCD<=0 and a.energy>=drive.dashCost then
 			if x==0 and z==0 then dx,dz=fx,fz end
-			a.vx,a.vz=dx*59,dz*59;a.dash=.19;a.boostCD=1.12;a.energy-=34
+			local boost=drive.dashSpeed*(a.frame.dash/100)
+			a.vx,a.vz=dx*boost,dz*boost;a.dash=drive.dashTime;a.boostCD=drive.dashCD;a.energy-=drive.dashCost
 			emit(g,'dash',a)
 		elseif a.queued>0 and a.punchCD<=0 and not a.hot then
-			a.punch=a.charge+.38;a.punchCD=a.id==1 and a.tool.cd or 1.72;a.queued=0
+			a.punch=a.charge+.38;a.punchCD=a.tool.cd+(a.profile and a.profile.meleeDelay or 0);a.queued=0
 
 			emit(g,'wind',a)
 		elseif (u.fire or a.burst) and a.gunCD<=0 and not a.hot then
-			a.gunCD=a.gun and a.gun.cd or .19
+            a.gunCD=a.gun.cd+(a.profile and a.profile.rangedDelay or 0)
             if a.rid==2 then
                 a.burst=(a.burst or 3)-1
-                if a.burst>0 then a.gunCD=.083 else a.burst=nil end
+                if a.burst>0 then a.gunCD=rules.burstGap else a.burst=nil end
             end
-            a.flash=.066;a.heat=math.min(100,a.heat+(a.gun and a.gun.heat or 7.7))
+            a.flash=.066;a.heat=math.min(100,a.heat+a.gun.heat)
 			a.shot=true
 			if a.heat>=100 then a.hot=true;emit(g,'hot',a) end
 		end
@@ -165,7 +173,7 @@ local function update(g,a,u,h)
 		local old=a.punch
 		a.punch=math.max(0,old-h)
 		if old>.38 and a.punch<=.38 then
-			a.slam=true;a.heat=math.min(100,a.heat+(a.tool and a.tool.heat or 13))
+			a.slam=true;a.heat=math.min(100,a.heat+a.tool.heat)
 			if a.heat>=100 then a.hot=true end
 			local push=a.mid==4 and 52 or a.mid==3 and 8 or 22
             a.kx+=fx*push;a.kz+=fz*push
@@ -175,17 +183,18 @@ local function update(g,a,u,h)
 		end
 	end
 	if a.dash<=0 then
-		local speed=(a.id==1 and 21 or 16)*(a.guard and .47 or 1)*(a.punch>0 and .46 or 1)*(a.stun>0 and 0 or 1)
+		local speed=a.frame.speed*(a.guard and drive.guardSpeed or 1)*(a.punch>0 and drive.swingSpeed or 1)*(a.stun>0 and 0 or 1)
 		local ax,az=dx*speed-a.vx,dz*speed-a.vz
-		local vFast=a.vx*a.vx+a.vz*a.vz>24*24
-		local k=math.min(1,(vFast and 240 or (speed==0 and 125 or 103))*h/math.max(.001,sqrt(ax*ax+az*az)))
+		local threshold=math.max(24,a.frame.speed+.1)
+		local vFast=a.vx*a.vx+a.vz*a.vz>threshold*threshold
+		local k=math.min(1,(vFast and drive.burstBrake or (speed==0 and drive.brake or drive.accel)*(a.frame.accel/100))*h/math.max(.001,sqrt(ax*ax+az*az)))
 		a.vx+=ax*k;a.vz+=az*k
 	end
 	a.x+=(a.vx+a.kx)*h;a.z+=(a.vz+a.kz)*h
 	a.kx*=math.exp(-h*6);a.kz*=math.exp(-h*6)
 	confine(a)
 	local v=sqrt(a.vx^2+a.vz^2)
-	a.walk+=math.min(24,v)*h
+	a.walk+=math.min(math.max(24,a.frame.speed),v)*h
 	local steps=math.floor(a.walk/6.4)
 	if steps>a.steps then emit(g,'step',a);a.steps=steps end
 	a.spin+=h*(a.gunCD>0 and 27 or 1)
@@ -193,25 +202,30 @@ end
 local function impact(g,a,b,melee,dx,dz,amount)
     local saw=melee and a.mid==3
     local _,facing=C.relative(b,a)
-	local block=b.guard and abs(facing)<1.16
-	local perfect=block and melee and b.guardTime<.18
-	local damage=amount or (melee and (a.tool and a.tool.dmg or 172) or (a.gun and a.gun.dmg or 14))
+	local block=b.guard and abs(facing)<rules.guardArc
+	local perfect=block and melee and b.guardTime<rules.parryTime
+	local damage=amount or (melee and a.tool.dmg or a.gun.dmg)
+    if a.profile then
+        damage=math.round(damage*(melee and a.profile.meleePct or a.profile.rangedPct)/100)
+    end
+    -- D07's original push is the reference at 25% resistance.
+    local pushScale=math.clamp(100-b.frame.resist,0,100)/75
 	if block then
-		b.energy=math.max(0,b.energy-(melee and (a.tool and a.tool.drain or 19) or 2))
-		damage=perfect and 0 or math.floor(damage*.2)
-		if b.energy<=0 then b.stun=.61;b.guard=false end
+		b.energy=math.max(0,b.energy-(melee and a.tool.drain or rules.rangedDrain))
+		damage=perfect and 0 or math.floor(damage*math.clamp(100-b.frame.guard,0,100)/100)
+		if b.energy<=0 then b.stun=rules.guardBreak;b.guard=false end
 	end
 	b.hp=math.max(0,b.hp-damage)
 	b.hurt=block and .045 or (melee and .32 or .085)
 	a.hit=melee and .23 or .12
 	if melee then
-		g.stop=saw and .017 or (block and .048 or .078)
-		if perfect then if saw then a.punch=0 end;a.stun=.67;a.kx=-dx*58;a.kz=-dz*58
-		elseif not block then b.stun=saw and .065 or .39;b.punch=0 end
-		local force=block and 18 or (a.tool and a.tool.force or 76)
+		g.stop=saw and rules.sawStop or (block and rules.guardStop or rules.hitStop)
+		if perfect then if saw then a.punch=0 end;a.stun=rules.parryStun;a.kx=-dx*rules.parryPush;a.kz=-dz*rules.parryPush
+		elseif not block then b.stun=saw and rules.sawStun or rules.hitStun;b.punch=0 end
+		local force=(block and rules.guardPush or a.tool.force)*pushScale
 		b.kx+=dx*force;b.kz+=dz*force
 	else
-		b.kx+=dx*1.55;b.kz+=dz*1.55
+		b.kx+=dx*rules.shotPush*pushScale;b.kz+=dz*rules.shotPush*pushScale
 	end
 	emit(g,perfect and 'parry' or (block and 'block' or 'hit'),a,b,damage)
 end
@@ -221,7 +235,7 @@ local function strike(g,a,b)
     a.shot,a.slam=false,false
     local d,ang=C.relative(a,b)
     local dx,dz=sin(a.yaw),-cos(a.yaw)
-    local reach=melee and (a.tool and a.tool.reach or 16.4) or (a.gun and a.gun.reach or 220)
+    local reach=melee and a.tool.reach or a.gun.reach
     local clear=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
     if not melee and a.rid==3 then
         local hits=0
@@ -267,13 +281,13 @@ local function fly(g,h)
         end
     end
 end
-function C.step(g,u)
+function C.step(g,u,opponentInput)
 	if g.result then return end
 	local h=C.dt
 	if g.stop>0 then g.stop-=h;return end
 	g.time+=h
 	local a,b=g.a,g.b
-	local bot=ai(g,b,a,h)
+	local bot=opponentInput or ai(g,b,a,h)
 	update(g,a,u,h);update(g,b,bot,h)
 	separate(a,b);strike(g,a,b);strike(g,b,a);fly(g,h)
 	if a.hp<=0 or b.hp<=0 then

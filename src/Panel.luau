@@ -90,7 +90,7 @@ function Panel.new(player)
 	local boostTxt=txt(arm,'Pressure',16,44,248,20,'',14,ice)
 	local boost=meter(arm,'ChargeGauge',67,248,ice)
 	local enemy=dock('Breaker',.5,.047,.5,0,336,63,true)
-	txt(enemy,'ID',16,6,224,23,'12  /  BREAKER',16,ink)
+	local rival=txt(enemy,'ID',16,6,224,23,'',15,ink)
 	local eh=txt(enemy,'Hull',231,6,89,23,'',17,ink,right)
 	local enemyHp=meter(enemy,'Armor',33,304,red)
 	local mode=txt(enemy,'View',0,65,336,25,'',14,ink,center)
@@ -160,11 +160,12 @@ function Panel.new(player)
 		end
 		local a,b=g.a,g.b
         if practice.Visible then
-            local dmg=1000-b.hp
+            local dmg=b.maxHp-b.hp
             stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
         end
 		cab.Visible=first;deck.Visible=first;lamp.Visible=first
-		hp(a.hp/a.frame.hp);enemyHp(b.hp*.001);heat(a.heat*.01);boost(a.energy*.01)
+		rival.Text='AI   /   '..b.frame.code..'   '..b.frame.name
+        hp(a.hp/a.maxHp);enemyHp(b.hp/b.maxHp);heat(a.heat*.01);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
 		speed.Text=string.format('%.0f ST/s    •    %s',math.sqrt(a.vx*a.vx+a.vz*a.vz),a.guard and 'GUARD' or a.punchCD>0 and string.format('M0%d  %.1fs',a.mid,a.punchCD) or ('M0'..a.mid..'  READY'))
 		heatTxt.Text=string.format('HEAT   %d%%     %s',a.heat,a.hot and 'COOLING' or '')
@@ -176,7 +177,7 @@ function Panel.new(player)
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.5    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.5.1    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end

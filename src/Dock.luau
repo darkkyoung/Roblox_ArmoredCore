@@ -42,7 +42,7 @@ end
 local function copy(t) return table.clone(t) end
 function Dock.new(player,Combat,input,style,initial)
     local self={mode='lobby',saved=copy(initial),draft=copy(initial),slots={},tab=1,busy=true,
-        yaw=-1.14,zoom=25,style=style,training=false}
+        yaw=-1.14,zoom=25,style=style,training=false,opponent=Combat.defaultBot}
     local gui=Instance.new('ScreenGui')
     gui.Name='FoundryDock';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false;gui.DisplayOrder=9
     gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild('PlayerGui')
@@ -60,27 +60,36 @@ function Dock.new(player,Combat,input,style,initial)
     local prompt=panel('Interaction',.5,.833,.5,1,360,41)
     local action=button(prompt,'Use',0,0,360,41,'',function() self:use() end)
     action.TextColor3=orange
-    local panelLeft=panel('Garage',.025,.525,0,.5,452,601)
+    local panelLeft=panel('Garage',.025,.534,0,.5,452,649)
     line(panelLeft,'Keyline',0,0,452,4,orange)
     text(panelLeft,'Title',21,12,287,43,'//  GARAGE',30,ink)
     local quality=text(panelLeft,'Material',225,18,204,31,'',13,teal,Enum.TextXAlignment.Right)
-    local info=panel('Preview',.971,.069,1,0,319,49)
+    local info=panel('Preview',.971,.07,1,0,319,49)
     local badge=text(info,'Build',0,0,319,49,'',17,ink,Enum.TextXAlignment.Center)
     local guide=panel('Guide',.971,.951,1,1,340,40)
     text(guide,'Orbit',0,0,340,40,'드래그 회전    ·    휠 확대 / 축소',15,ink,Enum.TextXAlignment.Center)
     local tabs,rows,thumbs,swatches,meters,store={},{},{},{},{},{}
     local main=line(panelLeft,'Choices',0,117,452,288)
     local finish=line(panelLeft,'Paint',0,117,452,288)
-    local notice=text(panelLeft,'Status',21,498,418,36,'',14,teal)
-    local stats=line(panelLeft,'Stats',20,408,412,88)
-    for i,k in {'장갑','추력 회복','냉각'} do
-        local y=(i-1)*28
-        local label=text(stats,'Label',0,y,94,24,k,15,muted)
-        local track=line(stats,'Track',104,y+8,226,9,edge)
-        local bar=line(track,'Value',0,0,226,9,orange)
-        local number=text(stats,'Amount',330,y,82,24,'',15,ink,Enum.TextXAlignment.Right)
-        meters[i]={label,bar,number}
+    local notice=text(panelLeft,'Status',21,549,418,30,'',14,teal)
+    local stats=line(panelLeft,'Stats',20,409,412,138)
+    local rival=panel('Opponent',.971,.155,1,0,319,70)
+    local rivalName=text(rival,'RivalName',44,6,231,27,'',16,orange,Enum.TextXAlignment.Center)
+    local tactic=text(rival,'Tactic',44,32,231,27,'',13,muted,Enum.TextXAlignment.Center)
+    local frameFields={{'장갑','hp',''},{'이동','speed',' ST/s'},{'가감속','accel','%'},{'선회','turn','%'},
+        {'돌진 속도','dash','%'},{'추력 회복','regen','/s'},{'냉각','cool','/s'},{'가드 경감','guard','%'},{'넉백 저항','resist','%'}}
+    local toolFields={{'타격 피해','dmg',''},{'발열','heat',''},{'사거리','reach',' ST'},{'대기','cd','s'},
+        {'준비','wind','s'},{'넉백','force',''},{'추력 피해','drain',''}}
+    for i=1,9 do
+        local x,y=(i-1)%2*216,math.floor((i-1)/2)*28
+        local cell=line(stats,'Stat'..i,x,y,196,26)
+        local label=text(cell,'Label',0,0,94,20,'',14,muted)
+        local track=line(cell,'Track',0,21,196,4,edge)
+        local bar=line(track,'Value',0,0,196,4,orange)
+        local number=text(cell,'Amount',92,0,104,20,'',14,ink,Enum.TextXAlignment.Right)
+        meters[i]={label,bar,number,cell}
     end
+    local scaleNote=text(stats,'Scale',216,112,196,26,'동종 최고 수치 기준',13,muted,Enum.TextXAlignment.Right)
     local function redraw(note)
         local d=self.draft
         local a=Combat.new(d[1],d[2],d[3]).a
@@ -91,6 +100,10 @@ function Dock.new(player,Combat,input,style,initial)
         main.Visible=tab~=4;finish.Visible=tab==4
         current.Text=self.busy and '기체 준비 중…' or nameFor(a)
         badge.Text=nameFor(a)
+        rival.Visible=self.mode~='arena'
+        local f,p=Combat.frames[self.opponent],Combat.bots[self.opponent]
+        rivalName.Text='상대 AI    '..f.code..'  '..f.name
+        tactic.Text=p.style..'   /   HP '..(p.hp>0 and p.hp or f.hp)..'   M0'..p.melee..'  R0'..p.ranged
         quality.Text=self.style or 'BASIC'
         quality.TextColor3=self.style and teal or orange
         for i,b in tabs do accent(b,i==tab) end
@@ -111,23 +124,39 @@ function Dock.new(player,Combat,input,style,initial)
             elseif tab~=4 then
                 local data=({Combat.frames,Combat.tools,Combat.guns})[tab][i]
                 row[3].Text=tab==1 and (data.code..'   '..data.name..'   /   '..data.label) or ((tab==2 and 'M0' or 'R0')..i..'   '..data.label)
-                row[4].Text=data.info
+                row[4].Text=tab==1 and ('장갑 '..data.hp..'   ·   이동 '..data.speed..' ST/s   ·   냉각 '..data.cool..'/s') or data.info
             end
         end
         for i,b in swatches do
             local j=(i-1)%6+1
             b.Text=(d[i<=6 and 4 or 5]==j) and '●' or ''
         end
-        local values={{'장갑',a.frame.hp,1260,''},{'추력 회복',a.frame.regen,23,'/s'},{'냉각',a.frame.cool,31,'/s'}}
-        if tab==2 or tab==3 then
-            local spec=tab==2 and a.tool or a.gun
-            values={{'타격당 피해',spec.dmg,345,''},{'발열',spec.heat,40,''},{'사거리',spec.reach,220,' ST'}}
+        local weapon=tab==2 or tab==3
+        local group=tab==2 and Combat.tools or tab==3 and Combat.guns or Combat.frames
+        local spec=tab==2 and a.tool or tab==3 and a.gun or a.frame
+        local fields=weapon and toolFields or frameFields
+        for i,m in meters do
+            local field=fields[i]
+            m[4].Visible=field~=nil and spec[field[2]]~=nil
+            if m[4].Visible then
+                local key=field[2]
+                local peak=0
+                for _,item in group do peak=math.max(peak,item[key] or 0) end
+                m[1].Text=field[1]
+                m[2].Size=UDim2.fromScale(peak>0 and math.clamp(spec[key]/peak,0,1) or 0,1)
+                m[3].Text=tostring(spec[key])..field[3]
+            end
         end
-        for i,v in values do
-            meters[i][1].Text=v[1];meters[i][2].Size=UDim2.fromScale(v[2]/v[3],1);meters[i][3].Text=tostring(v[2])..v[4]
-        end
+        scaleNote.Text=weapon and '동종 무기 최고 수치 기준' or '4종 중 최고 수치 기준'
         notice.Text=note or (tab==5 and '프리셋은 이번 플레이 세션에만 저장돼.' or (names[d[4]]..'    /    '..a.tool.label..'  +  '..a.gun.label))
     end
+    local function cycle(step)
+        if self.busy or self.mode=='arena' then return end
+        self.opponent=(self.opponent-1+step)%#Combat.bots+1
+        redraw()
+    end
+    button(rival,'PrevBot',0,0,42,70,'<',function()cycle(-1)end)
+    button(rival,'NextBot',277,0,42,70,'>',function()cycle(1)end)
     function self:updateBuild(nextBuild)
         if self.busy then return false end
         self.busy=true;redraw('기체 조립 중…')
@@ -155,6 +184,15 @@ function Dock.new(player,Combat,input,style,initial)
     end
     function self:deploy(training)
         if self.busy or self.mode=='arena' then return end
+        self.busy=true;redraw('상대 기체 준비 중…')
+        local ok,err=pcall(self.prepare,self.opponent)
+        self.busy=false
+        if not ok then
+            warn('Opponent assembly',err)
+            redraw('상대 기체 조립 실패')
+            current.Text='상대 기체 조립 실패'
+            return
+        end
         self.saved=copy(self.draft);self.mode='arena';self.training=training;self.drag=false
         redraw();self.start()
     end
@@ -213,15 +251,15 @@ function Dock.new(player,Combat,input,style,initial)
             table.insert(swatches,b)
         end
     end
-    button(panelLeft,'Cancel',20,537,106,46,'뒤로',function()
+    button(panelLeft,'Cancel',20,584,106,46,'뒤로',function()
         if self.busy then return end
         if self:updateBuild(self.saved) then self:home() end
     end)
-    button(panelLeft,'Save',132,537,136,46,'저장 · 장착',function()
+    button(panelLeft,'Save',132,584,136,46,'저장 · 장착',function()
         if self.busy then return end
         self.saved=copy(self.draft);self:home()
     end)
-    accent(button(panelLeft,'Launch',274,537,158,46,'출격   [SPACE]',function()self:deploy(false)end),true)
+    accent(button(panelLeft,'Launch',274,584,158,46,'출격   [SPACE]',function()self:deploy(false)end),true)
     button(nav,'Open',348,12,124,46,'정비소',function()self:open()end)
     button(nav,'Training',478,12,123,46,'AI 훈련',function()self:deploy(true)end)
     accent(button(nav,'Deploy',607,12,164,46,'IRON PIT 출격',function()self:deploy(false)end),true)

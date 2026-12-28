@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.5.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.5.1.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -65,12 +65,16 @@ sources,instances,current=inspect(place)
 old,_,legacy=inspect(Path("dist/Mechfight-v0.3.rbxl").read_bytes())
 previous,_,baseline=inspect(Path('dist/Mechfight-v0.3.3.rbxl').read_bytes())
 prior,_,v04=inspect(Path("dist/Mechfight-v0.4.rbxl").read_bytes())
-for name in ("Audio","Rig","Combat","Finish"):
+_,_,v05=inspect(Path("dist/Mechfight-v0.5.rbxl").read_bytes())
+assert current[b'BalanceConfig']==Path("src/BalanceConfig.luau").read_bytes()
+assert v05[b'Combat']==v04[b'Combat']
+for name in ("Audio","Rig","Finish"):
+    assert current[name.encode()]==v05[name.encode()]
     assert current[name.encode()]==v04[name.encode()]
 for name in ("Audio",):
     source=Path("src",name+".luau").read_bytes()
     assert source in previous and source in sources,name
-print("PASS v0.4 byte-identical combat, rigs, finishing and sound")
+print("PASS v0.5 byte-identical rigs, finishing and sound + embedded BalanceConfig")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
 Path('build/legacy-enamel.luau').write_bytes(legacy[b'Enamel'])
 import json
@@ -86,7 +90,7 @@ assets=list(json.loads(Path('build/proxy.json').read_text()))
 assert len(assets)==14
 for k in assets:
     assert geometry(baseline[k.encode()])==geometry(current[k.encode()]),k
-Path('build/OldCombat.luau').write_bytes(baseline[b'Combat'])
+Path('build/OldCombat.luau').write_bytes(v05[b'Combat'].replace(b'local bot=ai(g,b,a,h)',b'local bot=ai(g,b,a,h);g.recorded=bot'))
 extra=[k.decode() for k in current if b'_' in k]
 assert len(extra)==84,len(extra)
 for k in extra:

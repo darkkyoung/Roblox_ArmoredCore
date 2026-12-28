@@ -3,12 +3,18 @@ local old=require('../build/OldCombat')
 local ticks=0
 for n=1,20 do
     local l,r=old.new(),C.new(2,1,1)
+    -- Replay the old AI's exact input stream on a D07 with the v0.5 bot stats.
+    -- This isolates changes to the duel itself from the new opponent decisions.
+    local b=r.b; b.profile=nil
+    b.frame=table.clone(b.frame);b.frame.speed=16
+    b.tool=table.clone(b.tool);b.tool.dmg=172;b.tool.cd=1.72
+    b.gun=table.clone(b.gun);b.gun.dmg=14;b.gun.cd=.19
     for i=1,6000 do
         local u={x=math.sin(i*.003*n),z=math.cos(i*.007),yaw=n+i*.002,guard=i%350<48,
             dash=i%149==0,punch=i%97==4,fire=i%120>34}
-        old.step(l,u);C.step(r,u)
+        old.step(l,u);C.step(r,u,l.recorded)
         for _,k in {'a','b'} do
-            for key,value in l[k] do assert(r[k][key]==value,key) end
+            for key,value in l[k] do if type(value)~='table' then assert(r[k][key]==value,key) end end
         end
         assert(l.result==r.result and l.time==r.time and l.stop==r.stop and #l.events==#r.events)
         for j,e in l.events do
@@ -19,7 +25,7 @@ for n=1,20 do
         if l.result then break end
     end
 end
-print('PASS v0.3.3 and D07/M01/R01 exact combat replay',ticks)
+print('PASS v0.5 D07/M01/R01 matched inputs and target stats, exact replay',ticks)
 local function test(m,r,dist,cover)
     local g=C.new(2,m,r)
     g.b.z=48-dist

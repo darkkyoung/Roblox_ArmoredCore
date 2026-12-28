@@ -1,8 +1,10 @@
-# FILAMENT · MECHFIGHT v0.5
+# FILAMENT · MECHFIGHT v0.5.1
 
-[**Mechfight-v0.5.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [정비소와 테스트 안내](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
+[**Mechfight-v0.5.1.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.1.rbxl) · [밸런스 조정 안내](docs/v0.5.1.md) · [v0.5 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [격납고 사용법](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
 
-**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 싱글 플레이 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 BREAKER 12와 맞붙는다.
+**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 싱글 플레이 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 네 가지 전술을 구사하는 AI 중 하나와 맞붙는다.
+
+**v0.5.1**에서 기체별 이동 속도, 가감속, 선회, 돌진, 가드와 넉백 저항을 구분했다. Studio의 `ReplicatedStorage → BalanceConfig`에서 [설정값](src/BalanceConfig.luau)을 조정하고 F5로 다시 시작하면 정비소와 전투에 함께 적용된다.
 
 ![Blender에서 본 격납고](docs/Dock-v0.5.jpg)
 
@@ -12,7 +14,7 @@
 
 1. 다운로드한 RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 기체를 조립하는 동안 격납고를 걸어볼 수 있다.
 2. 왼쪽 기체 앞에서 **E**를 누르거나 하단 **정비소**를 클릭한다. 기체, 근접, 원거리, 도색을 선택한다. 프리셋 네 칸은 이번 플레이 동안 유지된다.
-3. **저장 · 장착**으로 격납고에 돌아가거나 정비소에서 **Space**로 바로 출격한다. **AI 훈련**은 같은 전투에 피해량과 초당 피해량을 표시한다.
+3. 우측 상단 **상대 AI**의 화살표로 상대를 고른다. **저장 · 장착**으로 격납고에 돌아가거나 정비소에서 **Space**로 바로 출격한다. **AI 훈련**은 같은 전투에 피해량과 초당 피해량을 표시한다.
 4. **P**로 일시 정지하거나 경기가 끝나면 정비소 또는 격납고로 돌아갈 수 있다. 복귀 시 현재 라운드가 종료된다.
 
 | 입력 | 동작 |

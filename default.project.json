@@ -88,6 +88,9 @@
     },
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
+      "BalanceConfig": {
+        "$path": "src/BalanceConfig.luau"
+      },
       "Combat": {
         "$path": "src/Combat.luau"
       },

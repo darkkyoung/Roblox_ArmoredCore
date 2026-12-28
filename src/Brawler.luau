@@ -257,12 +257,14 @@ local function discard(staged)
 end
 local library={}
 -- Keep a single private color image for the pilot. Display rigs and props use the original.
-local custom
-local function tint(api,staged,paint,accent)
+local palettes={}
+local function tint(api,staged,paint,accent,id)
+    local custom=palettes[id]
     local w=atlas.w
     if not custom then
         local img=assert(api:CreateEditableImage({Size=Vector2.new(w,w/2)}),'paint budget')
         custom={img=img,content=Content.fromObject(img)}
+        palettes[id]=custom
     end
     if custom.main~=paint or custom.trim~=accent then
         local lut=buffer.create(256*4)
@@ -333,7 +335,7 @@ local function prepare(model,staged,a,paint,accent)
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.5 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.5.1 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -357,8 +359,8 @@ local function prepare(model,staged,a,paint,accent)
         if a then part.Name=key end
     end
     local painted,normal,w=skin(api,staged)
-    if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent) end
-	print(('MECHFIGHT 0.5 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+    if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent,a.id) end
+	print(('MECHFIGHT 0.5.1 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
@@ -387,7 +389,7 @@ function Brawler.install(model,a,paint,accent)
 	local ok,style=pcall(prepare,model,staged,a,paint,accent)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.5 | BASIC',style)
+		warn('MECHFIGHT 0.5.1 | BASIC',style)
         if a then Brawler.proxy(model,a) end
         if paint then
             for _,limb in model:GetChildren() do

@@ -15,7 +15,7 @@ s+="local showroom=obj('FoundryDock',{"+simple(sockets)+"})\n"
 s+="workspace.WaitForChild=function(_,key)if key=='FoundryDock' then return showroom end;return "+simple(foundry)+" end\n" 
 s+='local modules={}\nlocal require=function(s)return modules[s]end\n'
 s+=Path('tests/mesh_stubs.luau').read_text()
-for mod in xml.findall('.//Item[@class="ModuleScript"]'):
+for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:name(o)!='BalanceConfig'):
  n=name(mod)
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
 s+=Path('src/Pilot.client.luau').read_text()
@@ -145,11 +145,11 @@ if mode=='mock' then
    end
   end
  end
- assert(objects==61 and peak==1 and live==4)
+ assert(objects==61 and peak==1 and live==5)
  print('PASS 64 unique combinations, refit, preview, attack and cameras; meshes',objects,'atlas maps',live)
  click('Tab4');click('Paint13');click('Paint25')
- assert(dock.draft[4]==3 and dock.draft[5]==5 and detailed=='MESH + PBR + N' and live==5)
- local colorMap=images[5].data
+ assert(dock.draft[4]==3 and dock.draft[5]==5 and detailed=='MESH + PBR + N' and live==6)
+ local colorMap=images[6].data
  local changed=0
  for j=0,buffer.len(colorMap)-1,4 do
     if buffer.readu32(colorMap,j)~=buffer.readu32(images[1].data,j) then changed+=1 end
@@ -175,6 +175,51 @@ if mode=='mock' then
  g.b.hp=0;playFrames(2);assert(g.result)
  click('Return');playFrames(2)
  assert(ready and not root.Anchored and dock.mode=='lobby')
+ local function widget(name,parent)
+  for _,o in created do
+    if o.Name==name and (not parent or o.Parent==parent) then return o end
+  end
+  error(name)
+ end
+ click('Open');click('Tab1')
+ local frame=Combat.frames[4]
+ local oldHP=frame.hp
+ frame.hp=1800
+ click('Choice4')
+ local stat=widget('Stat1')
+ local bar=widget('Value',widget('Track',stat))
+ assert(widget('Amount',stat).Text=='1800' and bar.Size.x==1)
+ assert(string.find(widget('Detail',widget('Choice4')).Text,'1800'))
+ click('Choice2')
+ assert(math.abs(bar.Size.x-1000/1800)<.0001)
+ frame.hp=oldHP
+ assert(widget('Amount',widget('Stat2')).Text=='21 ST/s')
+ click('Tab2');assert(widget('Stat7').Visible and not widget('Stat8').Visible)
+ click('Tab3');assert(not widget('Stat5').Visible)
+ click('Save')
+ for _,i in {3,4,1,2} do
+   click('NextBot');assert(dock.opponent==i)
+   local profile=Combat.bots[i]
+   if i==3 then profile.hp=1660 end
+   click('Training');playFrames(2)
+   local b=g.b
+   assert(b.frame==Combat.frames[i] and b.mid==profile.melee and b.rid==profile.ranged)
+   assert(b.maxHp==(profile.hp>0 and profile.hp or b.frame.hp))
+   local seen={}
+   for _,part in rigs[2].parts do seen[part.Name]=true end
+   assert(seen[b.frame.code=='D07' and 'Hull' or b.frame.code..'_Hull'])
+   assert(seen[b.rid==1 and 'Gun' or 'R0'..b.rid..'_Gun'])
+   assert(seen[b.mid==1 and 'Ram' or 'M0'..b.mid..'_Ram'])
+   b.hp=b.maxHp/2;playFrames(1)
+   assert(widget('Level',widget('Armor',widget('Breaker'))).Size.x==.5)
+   assert(string.find(widget('Stats',widget('TrainingStats')).Text,tostring(b.maxHp/2)))
+   press('P');press('R');playFrames(1);assert(g.b.hp==b.maxHp)
+   playFrames(260)
+   press('P');click('Return');playFrames(2)
+   if i==3 then profile.hp=0 end
+ end
+ assert(live==6 and peak==1)
+ print('PASS dynamic garage scale, opponent selector, AI meshes, weapons, training and rematch')
  print('PASS paint texels changed',changed,'save, cancel, presets, rotation, zoom, training, dispatch, return')
 end
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
