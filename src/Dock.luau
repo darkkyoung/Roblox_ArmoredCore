@@ -2,7 +2,7 @@
 local Dock={}
 local C,V,A=CFrame.new,Vector3.new,CFrame.Angles
 local color=Color3.fromHex
-local coal,iron,edge,ink,muted,orange,teal=color('13191E'),color('242D34'),color('3B464E'),color('F5EFDF'),color('B3C1C8'),color('FF9036'),color('72D6D9')
+local coal,iron,edge,ink,muted,orange,teal=color('0D151D'),color('202F3A'),color('3B464E'),color('F5EFDF'),color('C7D6DF'),color('FFAA4C'),color('78E1E6')
 local shades={'B84B16','262B31','932F27','667946','CDD1D3','34597C'}
 local trims={'C9BD99','F6A829','CF4932','27333F','80D4D6','F5F4EB'}
 local names={'FOUNDRY','STEALTH','BREAKER','SENTINEL','FROST','COBALT'}
@@ -58,7 +58,7 @@ function Dock.new(player,Combat,input,style,initial)
     end
     local nav=panel('Lobby',.5,.965,.5,1,946,70)
     line(nav,'Accent',0,0,4,70,orange)
-    text(nav,'Zone',19,7,330,27,'FOUNDRY  /  DOCK',19,ink)
+    text(nav,'Zone',19,7,330,27,'포지 연방    /    격납고',18,ink)
     local current=text(nav,'Current',19,33,327,26,'',14,muted)
     local duel=button(nav,'Duel',776,12,158,46,'1대1 결투',function()
         if self.waiting then
@@ -74,12 +74,12 @@ function Dock.new(player,Combat,input,style,initial)
         if self.waiting and self.allowWorld then self.expand() end
     end)
     expand.Visible=false;expand.TextColor3=orange
-    local prompt=panel('Interaction',.5,.833,.5,1,360,41)
+    local prompt=panel('Interaction',.5,.778,.5,1,360,41)
     local action=button(prompt,'Use',0,0,360,41,'',function() self:use() end)
     action.TextColor3=orange
     local panelLeft=panel('Garage',.025,.534,0,.5,452,649)
     line(panelLeft,'Keyline',0,0,452,4,orange)
-    text(panelLeft,'Title',21,12,287,43,'//  GARAGE',30,ink)
+    text(panelLeft,'Title',21,12,206,43,'정비소',26,ink)
     local quality=text(panelLeft,'Material',225,18,204,31,'',13,teal,Enum.TextXAlignment.Right)
     local info=panel('Preview',.971,.07,1,0,319,49)
     local badge=text(info,'Build',0,0,319,49,'',17,ink,Enum.TextXAlignment.Center)
@@ -107,10 +107,11 @@ function Dock.new(player,Combat,input,style,initial)
         meters[i]={label,bar,number,cell}
     end
     local scaleNote=text(stats,'Scale',216,112,196,26,'동종 최고 수치 기준',13,muted,Enum.TextXAlignment.Right)
-    local storyButton=button(nav,'Chapter00',4,-47,244,41,'싱글   /   00  조난 신호',function()
+    local storyButton=button(nav,'Chapter00',0,-47,244,41,'싱글    /    00  조난 신호',function()
         if not self.busy and not self.waiting and self.mode=='lobby' then self.chapter() end
     end)
-    storyButton.TextColor3=orange
+    storyButton.TextColor3=ink
+    line(storyButton,'Accent',0,0,4,41,orange)
     local function redraw(note)
         storyButton.Visible=not self.waiting
         local d=self.draft
@@ -132,9 +133,9 @@ function Dock.new(player,Combat,input,style,initial)
         for i,row in rows do
             local item=tab==5 and self.slots[i] or nil
             local selected=tab<=3 and d[tab]==i
-            row[1].BackgroundColor3=selected and color('583725') or iron
+            row[1].BackgroundColor3=selected and color('543422') or iron
             row[2].BackgroundColor3=selected and orange or edge
-            row[3].TextColor3=selected and orange or ink
+            row[3].TextColor3=selected and color('FFBD67') or ink
             thumbs[i].Visible=tab==1
             row[3].Position=UDim2.fromOffset(tab==1 and 90 or 17,6)
             row[4].Position=UDim2.fromOffset(tab==1 and 90 or 17,32)
@@ -325,7 +326,7 @@ function Dock.new(player,Combat,input,style,initial)
         local size=cam.ViewportSize
         if lastSize~=size then
             lastSize=size
-            for _,scale in scales do scale.Scale=math.min(1.65,size.X/1250,size.Y/715) end
+            for _,scale in scales do scale.Scale=math.min(1.65,size.X/1120,size.Y/730) end
         end
         local char=player.Character
         local root=char and char:FindFirstChild('HumanoidRootPart')

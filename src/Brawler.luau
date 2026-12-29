@@ -90,8 +90,10 @@ local function bake(images,w)
 	end
 	images[4]:WritePixelsBuffer(Vector2.zero,size,pixels)
 end
+local imperial={Hull=true,Head=true,ArmL=true,ArmR=true,ShinL=true,ShinR=true}
 local function keyFor(name,a)
     if not a then return name end
+    if a.variant and imperial[name] then return a.variant..'_'..name end
     if name=='Drive' or name=='Ram' then return a.mid==1 and name or 'M0'..a.mid..'_'..name end
     if name=='Gun' or name=='Rotor' then return a.rid==1 and name or 'R0'..a.rid..'_'..name end
     return a.frame.code=='D07' and name or a.frame.code..'_'..name
@@ -305,26 +307,46 @@ local function tint(api,staged,paint,accent,id)
         if custom.sa then custom.sa:Clone().Parent=part end
     end
 end
+-- Never allocate or yield in an enemy spawn / loot callback. All fitting
+-- templates are prepared under the load curtain, then cloned by reference.
+local fittings={}
+local function prefab(key)
+    local api=game:GetService('AssetService')
+    local b,offset,size=geometry({Name=key})
+    local part=segment(api,b,{static=0,fixed=0})
+    part.Size=size;part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
+    part.Color=Color3.fromRGB(255,255,255);part.Name=key
+    skin(api,{part})
+    if (key=='Marine' or key=='Greave') and palettes.Varken then
+        tint(api,{part},'9D2630','DDCC9D','Varken')
+    end
+    return {part,offset}
+end
+function Brawler.preload(keys)
+    if not atlas then return end
+    for _,key in keys do
+        if not fittings[key] then
+            local ok,result=pcall(prefab,key)
+            if ok then fittings[key]=result else warn('Fitting fallback',key,result) end
+        end
+    end
+end
+function Brawler.detail(key,parent,cf)
+    local entry=fittings[key]
+    if not entry then return nil end
+    local part=entry[1]:Clone()
+    part.CFrame=cf*CFrame.new(entry[2]);part.Parent=parent
+    return part,entry[2]
+end
 function Brawler.fittings(dock)
     if not atlas then return end
-    local api=game:GetService('AssetService')
-    local props={}
     for _,socket in dock:WaitForChild('Sockets'):GetChildren() do
         local key=socket.Name
-        if not props[key] then
-            local b,offset,size=geometry(socket)
-            local part=segment(api,b,{static=0,fixed=0})
-            part.Size=size;part.Anchored=true;part.CanCollide=false;part.CanTouch=false;part.CanQuery=false
-            part.Color=Color3.fromRGB(255,255,255);part.Name=key
-            skin(api,{part})
-            props[key]={part,offset}
+        if not fittings[key] then Brawler.preload({key}) end
+        if Brawler.detail(key,socket,socket:WaitForChild('Origin').CFrame) then
+            for _,old in socket:GetChildren() do if old.Name=='Proxy' then old:Destroy() end end
         end
-        local part=props[key][1]:Clone()
-        part.CFrame=socket:WaitForChild('Origin').CFrame*CFrame.new(props[key][2])
-        part.Parent=socket
-        for _,old in socket:GetChildren() do if old.Name=='Proxy' then old:Destroy() end end
     end
-    for _,pair in props do pair[1]:Destroy() end
 end
 local function prepare(model,staged,a,paint,accent)
 	local limbs=model:GetChildren()
@@ -335,7 +357,7 @@ local function prepare(model,staged,a,paint,accent)
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.8.2 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.8.3 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -359,8 +381,8 @@ local function prepare(model,staged,a,paint,accent)
         if a then part.Name=key end
     end
     local painted,normal,w=skin(api,staged)
-    if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent,a.id) end
-	print(('MECHFIGHT 0.8.2 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+    if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent,a.variant and 'Varken' or a.id) end
+	print(('MECHFIGHT 0.8.3 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
@@ -389,8 +411,12 @@ function Brawler.install(model,a,paint,accent)
 	local ok,style=pcall(prepare,model,staged,a,paint,accent)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.8.2 | BASIC',style)
-        if a then Brawler.proxy(model,a) end
+		warn('MECHFIGHT 0.8.3 | BASIC',style)
+        if a then
+            local proxy=table.clone(a)
+            proxy.variant=nil
+            Brawler.proxy(model,proxy)
+        end
         if paint then
             for _,limb in model:GetChildren() do
                 for _,p in limb:GetChildren() do
@@ -404,7 +430,7 @@ function Brawler.install(model,a,paint,accent)
 	end
 	for limb,part in staged do
 		for _,old in limb:GetChildren() do
-			if old.Name~='Joint' and (old.Name~='Sensor' or (a and a.frame.code~='D07' and limb.Name=='Hull')) then old:Destroy() end
+			if old.Name~='Joint' and (old.Name~='Sensor' or (a and (a.variant or (a.frame.code~='D07' and limb.Name=='Hull')))) then old:Destroy() end
 		end
 		part.Parent=limb
 	end

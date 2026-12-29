@@ -43,7 +43,7 @@ local Color3={fromRGB=noop,fromHex=noop}
 local UDim2={fromOffset=noop,fromScale=function(x,y)return {x=x,y=y}end}
 local Vector2={new=v}
 local function obj(name,children)
- return {Name=name,GetDescendants=function() return {} end,Destroy=noop,Clone=function()
+ return {Name=name,FindFirstChild=noop,GetDescendants=function() return {} end,Destroy=noop,Clone=function()
     local function copy(x)
         if type(x)~='table' or getmetatable(x) then return x end
         local t={}

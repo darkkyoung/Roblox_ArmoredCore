@@ -19,14 +19,13 @@ def inspect(path):
         assert sum(doc['accessors'][p['indices']]['count'] for p in part['primitives'])==nt*3
         total+=nt
     print('PASS',path,total,'triangles, UV paint and metallic/roughness material')
-inspect('models/D07.glb')
 inspect('build/D07.glb')
 
 # Confirm the glTF for Studio has the same payload, no pose rotations, and
 # the embedded client mesh has matching positions, UVs and triangle winding.
-gltf=json.loads(Path('dist/D07_Studio.gltf').read_text())
+gltf=json.loads(Path('build/D07_Studio.gltf').read_text())
 payload=b64decode(gltf['buffers'][0]['uri'].split(',')[1])
-glb=Path('models/D07.glb').read_bytes()
+glb=Path('build/D07.glb').read_bytes()
 assert payload==glb[28+unpack_from('<I',glb,12)[0]:][:len(payload)]
 assert len(gltf['nodes'])==14 and len(gltf['images'])==3
 def view(i):
@@ -34,7 +33,7 @@ def view(i):
     start=item.get('byteOffset',0)
     return payload[start:start+item['byteLength']]
 for im in gltf['images']:
-    assert view(im['bufferView'])==Path('models',im['name']+'.png').read_bytes()
+    assert view(im['bufferView'])==Path('build',im['name']+'.png').read_bytes()
 def stream(i,fmt):
     from struct import iter_unpack
     a=gltf['accessors'][i]

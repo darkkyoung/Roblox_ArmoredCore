@@ -20,6 +20,7 @@ for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:nam
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
 Path('build/show.luau').write_text('local mode="mock"\n'+s.replace('local modules={}',Path('tests/pose_math.luau').read_text()+'\nlocal modules={}')+Path('tests/presentation.luau').read_text())
 s+=Path('src/Pilot.client.luau').read_text()
+Path("build/skin083.luau").write_text('local mode="mock"\n'+s+Path("tests/skin083.luau").read_text())
 s+="""
 assert(shadowMask and services.Lighting.AmbientOcclusionIntensity==1.15)
 if mode=='legacy' then
@@ -36,7 +37,7 @@ else
  if mode=='import' then
   assert(objects==0 and #images==0)
  else
-  assert(peak==1 and objects==14 and triangles==8380 and baked+locked==14)
+  assert(peak==1 and objects==14 and triangles==19548 and baked+locked==14)
   assert(locked==(mode=='fixed' and 14 or 0))
   assert(live==(colorOnly and 1 or (normals and 4 or 3)))
   local compact=mode=='budget' or mode=='low' or mode=='color'
@@ -308,8 +309,8 @@ def checksum(im):
  value=0
  for byte in im.convert('RGBA').tobytes():value=(value*257+byte)%2147483647
  return value
-orm=Image.open('models/D07_ORM.png')
-maps=[Image.open('models/D07_Paint.png'),orm.getchannel('G'),orm.getchannel('B'),Image.open('models/D07_Normal.png')]
+orm=Image.open('build/D07_ORM.png')
+maps=[Image.open('build/D07_Paint.png'),orm.getchannel('G'),orm.getchannel('B'),Image.open('build/D07_Normal.png')]
 assert all(im.size==(1024,512) for im in maps)
 s='local expected={'+','.join(map(str,map(checksum,maps)))+'}\n'+s
 for mode in ['low','color','normal','budget','mock','basic','fixed','paint','import','invalid','legacy']:

@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.2.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.3.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -86,19 +86,30 @@ def geometry(blob):
     start=28+nv*6
     assert len(raw)==start+nt*12
     return raw[:start],raw[start::4],raw[start+1::4]
+_,_,v082=inspect(Path('dist/Mechfight-v0.8.2.rbxl').read_bytes())
+for k in 'Combat ShipMotor BalanceConfig Distress Rig Motion Direction Boarding Flight PilotArms Audio Finish DuelNet DuelHub MatchQueue MatchService'.split():
+    assert v082[k.encode()]==current[k.encode()],k
+print('PASS v0.8.2 motion, cinematics, story, combat, rig, FX audio and PvP modules unchanged')
 assets=list(json.loads(Path('build/proxy.json').read_text()))
 assert len(assets)==14
 for k in assets:
-    assert geometry(baseline[k.encode()])==geometry(current[k.encode()]),k
+    assert geometry(baseline[k.encode()])==geometry(v082[k.encode()]),k
+    assert geometry(v082[k.encode()])!=geometry(current[k.encode()]),k
 Path('build/OldCombat.luau').write_bytes(v05[b'Combat'].replace(b'local bot=ai(g,b,a,h)',b'local bot=ai(g,b,a,h);g.recorded=bot'))
-extra=[k.decode() for k in current if b'_' in k]
+extra=[k.decode() for k in current if b'_' in k and not k.startswith(b'VK')]
 assert len(extra)==84,len(extra)
 for k in extra:
     if not k.startswith('Shell_'):
         geometry(current[k.encode()])
         assert ('Shell_'+k) in extra
 for k in assets:
-    assert baseline[k.encode()]==current[k.encode()]
+    assert baseline[k.encode()]==v082[k.encode()]
+    assert current[k.encode()]!=v082[k.encode()]
+newkeys=['VK%d_%s'%(r,k) for r in range(1,4) for k in ['ArmL','ArmR','Head','Hull','ShinL','ShinR']]
+newkeys+=['Marine','Greave','Manifold','Fracture','Pallet','Shrapnel','ServoArm','ServoBase','Kit']
+assert len(set(current[k.encode()] for k in newkeys))>=25
+for k in newkeys: geometry(current[k.encode()])
+assets+=newkeys
 for name in ['Hoist','Truss','ToolChest','PowerUnit','Console']:
     geometry(current[name.encode()])
     assets.append(name)
@@ -160,7 +171,7 @@ for panel in scene.findall('.//Item[@class="Part"]'):
             assert x*float(panel.findtext('Properties/CoordinateFrame/R01'))>0
             assert float(prop(lamp,'Brightness'))<=1.92
             assert (prop(lamp,'Shadows')=='true')==(name=='Skylight')
-print('PASS 14 original and 42 new mesh streams, Realistic, 3 shadow keys, 3 fills, 2 inward pours')
+print('PASS 56 chassis + weapon modules, 18 Varken modules and 9 fittings, Realistic, 3 shadow keys, 3 fills, 2 inward pours')
 
 hall=children(children(xml)['Workspace'])['FoundryDock']
 spawn=children(children(hall)['Apron'])['Arrival']

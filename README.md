@@ -1,4 +1,14 @@
-# FILAMENT · MECHFIGHT v0.8.2
+# FILAMENT · MECHFIGHT v0.8.3
+
+[**Mechfight-v0.8.3.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.3.rbxl) · [모델 상세와 테스트 안내](docs/v0.8.3.md) · [Blender 원본과 PBR 맵](models/v0.8.3)
+
+Roblox Studio에서 RBXL을 열고 **F5**를 누른다. 메카에 탑승한 뒤 **V**로 뒤쪽을 보면 새 냉각 팬과 유압 배관이 보인다. 챕터 00에선 바르켄 침투 부대, 함선의 손상된 격벽과 정비 설비, 강하 포드를 새로 제작했다. 전투 중에는 조준점 근처를 비우고 가드와 보급 정보를 HUD 가장자리에 표시한다.
+
+![Blender에서 렌더한 바르켄 정찰기, 돌격기, 브레이커](docs/Varken083.jpg)
+
+위 이미지는 이번 RBXL의 모델을 Blender에서 렌더한 것이다. 실제 플레이 화면에는 함선 조명과 발광 센서가 적용된다.
+
+## 이전 테스트판
 
 [**Mechfight-v0.8.2.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.2.rbxl) · [챕터 00 연출과 테스트 순서](docs/v0.8.2.md)
 
@@ -55,7 +65,7 @@
 
 ## 빌드
 
-Blender 4.3.2, Python 3과 Pillow, liblz4, Luau CLI 0.751, Rojo 7.7.1을 PATH에 넣고 저장소 루트에서 실행한다. 이전 바이너리와 D07 원본 에셋은 회귀 테스트에 쓰이므로 유지한다.
+Blender 4.3.2, Python 3과 Pillow, NumPy, liblz4, Luau CLI 0.751, Rojo 7.7.1을 PATH에 넣고 저장소 루트에서 실행한다. 이전 바이너리와 D07 원본 에셋은 회귀 테스트에 쓰이므로 유지한다.
 
 ```sh
 bash tools/build.sh

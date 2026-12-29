@@ -60,6 +60,7 @@ for m,col in enumerate(colors):
     palette.extend(map(rgb,['663820','484D50','7E8282','7C411F','27292A','16191B','A69D83','343F48']))
     channels.extend([(195,38,117),(149,191,115),(109,224,109),(219,18,128),
                      (113,76,129),(156,55,122),(163,7,134),(174,96,119)])
+exec((root/'tools/enamel083.py').read_text())
 # Factory stencil on the large rear face only. Broken paint follows the underlying tile.
 plate=tiles[paint].copy()
 def bar(x0,x1,y0,y1):return (x>=x0)&(x<x1)&(y>=y0)&(y<y1)
@@ -69,6 +70,7 @@ mask=(zero|seven)&(noise(57,47)>-1.52)
 plate[mask]=30
 plate[bar(28,230,170,175)&(noise(65,48)>-1.22)]=31
 plate[:,:17]=amber*32+13
+plate[:,17:26]=amber*32+14
 tiles[amber]=plate
 idx=np.vstack([np.hstack(tiles[i:i+4]) for i in (0,4)])
 palette=np.array(palette,dtype='uint8')
@@ -295,10 +297,14 @@ def emit_parts(code,name_for):
                     # Keep broad abrasions off chamfers. Joint skins use the deep edges of the tile.
                     tx,ty=.031+.938*x,.031+.938*(1-y)
                     slot=m
-                    if m==amber:tx=.017+x*.03
+                    if m==amber:tx=.073+x*.014 if code.startswith("VK") and (code!="VKShip" or limb=="Marine") else .017+x*.03
                     elif stencil:
                         slot=amber
-                        tx=.09+.87*x
+                        tx=.124+.84*x
+                    elif f.calc_area()<.30 or abs(f.normal[axis])<.74:
+                        # Small fittings use a crop instead of a miniature repeat of the whole tile.
+                        tx=.245+.24*x+.115*(abs(centre.x)%2)
+                        ty=.29+.33*(1-y)
                     elif m in (black,steel,chrome) and limb.startswith(('Arm','Shin','Thigh')) and axis==0:
                         tx=.19+.62*x
                         ty=.035+.325*(1-y) if centre.y<0 else .648+.316*(1-y)
@@ -344,13 +350,18 @@ def emit_parts(code,name_for):
         print(limb,len(coords),len(data.loop_triangles))
 
     return objects,total
+exec((root/'tools/metalwork.py').read_text())
+exec((root/'tools/varken.py').read_text())
+bpy.context.preferences.filepaths.save_version=0
 if '--ship' in sys.argv:
     exec((root/'tools/ship_assets.py').read_text())
     parts={};origins={};proxy={}
     ship_fittings()
-    for n in ['EscapePod','Freight']:
+    exec((root/'tools/deckwork.py').read_text())
+    for n in ['EscapePod','Freight','Pallet']:
         for mesh in parts[n]:mesh.transform(Matrix.Scale(.5,4))
-    emit_parts('Ship',lambda n:n)
+    emit_parts('VKShip',lambda n:n)
+    deck_library()
     bpy.ops.wm.save_as_mainfile(filepath=str(build/'Chapter00.blend'),compress=True)
     sys.exit(0)
 if '--dock' in sys.argv:
@@ -360,7 +371,7 @@ if '--dock' in sys.argv:
     objects,count=emit_parts('Dock',lambda n:n)
     (build/'dock-proxy.json').write_text(json.dumps(proxy))
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(root/'models/FoundryDock.blend'),compress=True)
+    bpy.ops.wm.save_as_mainfile(filepath=str(build/'FoundryDock.blend'),compress=True)
     print('Blender dock assets',count)
     sys.exit(0)
 stats={}
@@ -370,6 +381,16 @@ def prefix(n):
 for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S14',4,4)]):
     parts={};origins={};proxy={}
     chassis(code);weapons(mid,rid)
+    # The native fallback retains its smaller silhouette proxies, even when
+    # the new surface relief adds many features to the welded Blender meshes.
+    fallback={n:list(p) for n,p in proxy.items()}
+    if code!='L03':
+        # Retire both fan discs, eight rectangular bars and the legacy hub.
+        fan=len(baseParts['Hull'])-11
+        for mesh in parts['Hull'][fan:fan+11]:mesh.free()
+        del parts['Hull'][fan:fan+11]
+    forge(code);weapon_finish(mid,rid)
+    proxy=fallback
     objects,total=emit_parts(code,prefix)
     print(code,total)
     stats[code]=total
@@ -400,28 +421,11 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
             module('Shell_'+prefix(n),'{'+','.join(rows)+'}')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.4.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.8.3.blend'),compress=True)
+imperial_library()
+# Render from the saved libraries so exporting the new build can never
+# overwrite previews for an archived game version.
 if '--no-render' not in sys.argv:
-    bpy.context.view_layer.update()
-    for col in scene.collection.children:
-        for obj in col.objects:
-            anchor=V((round(obj.location.x/17-.5)*17+8.5,0,0))
-            obj.matrix_world=Matrix.Translation(anchor)@Matrix.Rotation(.48,4,'Z')@Matrix.Translation(-anchor)@obj.matrix_world
-    scene.render.engine='CYCLES';scene.cycles.samples=64;scene.cycles.use_denoising=False;scene.cycles.max_bounces=3
-    scene.render.resolution_x=2048;scene.render.resolution_y=650;scene.render.resolution_percentage=100
-    scene.world=bpy.data.worlds.new('Mill');scene.world.use_nodes=True
-    scene.world.node_tree.nodes['Background'].inputs[0].default_value=(.29,.32,.4,1)
-    scene.view_settings.view_transform='AgX';scene.view_settings.look='AgX - Medium High Contrast'
-    bpy.ops.mesh.primitive_plane_add(size=1000,location=(0,0,-.014))
-    floor=bpy.data.materials.new('Floor');floor.diffuse_color=(.075,.09,.118,1);bpy.context.object.data.materials.append(floor)
-    for x in [-25.5,-8.5,8.5,25.5]:
-        for dx,y,z,power,size,color in [(6,9,17,2200,9,(1,.84,.71)),(-7,4,11,980,8,(.68,.82,1)),(3,-8,14,2700,6,(.78,.89,1))]:
-            bpy.ops.object.light_add(type='AREA',location=(x+dx,y,z));o=bpy.context.object
-            o.rotation_euler=(V((x,0,6))-o.location).to_track_quat('-Z','Y').to_euler()
-            o.data.energy=power;o.data.shape='DISK';o.data.size=size;o.data.color=color
-    bpy.ops.object.camera_add(location=(0,90,24));cam=bpy.context.object;scene.camera=cam
-    cam.rotation_euler=(V((0,1,6.4))-cam.location).to_track_quat('-Z','Y').to_euler()
-    cam.data.type='ORTHO';cam.data.ortho_scale=70
-    scene.render.image_settings.file_format='JPEG';scene.render.image_settings.quality=93
-    scene.render.filepath=str(root/'docs/Mechfight-v0.4.jpg')
-    bpy.ops.render.render(write_still=True)
+    for file in ['Mechfight-v0.8.3.blend','Varken083.blend']:
+        bpy.ops.wm.open_mainfile(filepath=str(build/file))
+        exec((root/'tools/preview083.py').read_text(),{})

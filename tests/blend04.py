@@ -1,16 +1,31 @@
 """Run in Blender on the saved library, not on the staging scene."""
 import bpy,struct,json,base64
 from pathlib import Path
-cols=bpy.context.scene.collection.children
-assert len(cols)==4
-assert len(bpy.context.scene.objects)==56
+scene=bpy.context.scene
+name=Path(bpy.data.filepath).stem
+ship=name=='Chapter00'
+enemy=name=='Varken083'
+cols=[scene.collection] if ship else scene.collection.children
+assert len(cols)==(1 if ship else 3 if enemy else 4)
+assert len(scene.objects)==(16 if ship else 42 if enemy else 56)
 for col in cols:
-    assert len(col.objects)==14
+    assert len(col.objects)==(16 if ship else 14)
     total=0
     for ob in col.objects:
-        assert ob.type=='MESH' and abs(ob.location.x)<32 and abs(ob.location.y)<9
+        assert ob.type=='MESH'
         key=ob.name.removeprefix('D07_')
-        assert key in ('Drive','Ram','Rotor','Gun') or key.split('_')[0] in (col.name[:3],*col.name.split(' ')) or col.name.startswith('D07')
+        if ship:
+            if key=='Greave_R':key='Greave'
+            if key in ('Pallet','EscapePod','Freight'):assert abs(ob.scale.x-2)<.0001
+        elif enemy:
+            code,limb=key.split('_')
+            assert code==col.name[:3]
+            if limb in ('BootL','BootR','ThighL','ThighR'):
+                key=('L03_' if code=='VK1' else '')+limb
+            if limb in ('Gun','Rotor','Drive','Ram'):key=limb
+        else:
+            assert abs(ob.location.x)<32 and abs(ob.location.y)<9
+            assert key in ('Drive','Ram','Rotor','Gun') or key.split('_')[0] in (col.name[:3],*col.name.split(' ')) or col.name.startswith('D07')
         mesh=ob.data
         mesh.calc_loop_triangles()
         data=base64.b64decode(json.loads(Path('build',key+'.luau').read_text()[7:]))
@@ -27,8 +42,9 @@ for col in cols:
                 vi,u,v=struct.unpack_from('<HBB',data,28+nv*6+j*12+k*4)
                 assert mesh.loops[l].vertex_index==vi and abs(uv[l].uv.x-u/255)<.002 and abs(1-uv[l].uv.y-v/255)<.002
         images=[node.image for node in ob.active_material.node_tree.nodes if node.type=='TEX_IMAGE']
-        assert len(images)==3
+        paint='Varken_Paint' if enemy or key in ('Marine','Greave') else 'D07_Paint'
+        assert {im.name for im in images}=={paint,'D07_Normal','D07_ORM'}
         for im in images:
             assert im.packed_file and tuple(im.size)==(1024,512)
-            assert im.packed_file.data==Path('models',im.name+'.png').read_bytes()
+            assert im.packed_file.data==Path('build',im.name+'.png').read_bytes()
     print('PASS packed Blender mesh, UV and PBR',col.name,total)

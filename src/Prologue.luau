@@ -18,9 +18,13 @@ local function uiFor(player)
         l.Parent=gui;return l
     end
     local shade=label(.5,.5,1,1,14);shade.BackgroundColor3=Color3.fromRGB(0,0,0)
-    local goal=label(.034,.164,.33,.052,18,'FFB453')
+    local goal=label(.025,.167,.325,.048,18,'FFE7BF')
     goal.AnchorPoint=Vector2.new(0,.5);goal.TextXAlignment=Enum.TextXAlignment.Left
-    goal.BackgroundTransparency=1;goal.TextStrokeTransparency=.34
+    goal.Name='Objective';goal.BackgroundTransparency=.15;goal.TextStrokeTransparency=.38
+    local inset=Instance.new('UIPadding');inset.PaddingLeft=UDim.new(0,12);inset.PaddingRight=UDim.new(0,8);inset.Parent=goal
+    local fade=Instance.new('UIGradient')
+    fade.Transparency=NumberSequence.new({NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.85,.03),NumberSequenceKeypoint.new(1,.8)})
+    fade.Parent=goal
     local sub=label(.5,.765,.62,.054,19)
     sub.BackgroundTransparency=1;sub.TextStrokeTransparency=.22
     local hint=label(.5,.45,.26,.083,21,'FFDC36')
@@ -43,7 +47,9 @@ local function uiFor(player)
         b.BorderSizePixel=0;b.Parent=parent
         return b
     end
-    trim(waypoint,UDim2.fromScale(.5,1),UDim2.fromOffset(114,2),'5CBCC5')
+    trim(goal,UDim2.fromOffset(-11,0),UDim2.new(0,3,1,0),'FFAC44').AnchorPoint=Vector2.new(0,0)
+    waypoint.Name='Destination'
+    trim(waypoint,UDim2.fromScale(.5,1),UDim2.fromScale(.73,.074),'5CBCC5')
     local pointer=trim(waypoint,UDim2.new(.5,0,1,12),UDim2.fromOffset(18,18),'1F3642',45)
     trim(pointer,UDim2.fromScale(.5,.5),UDim2.fromOffset(10,10),'6AE5EF')
     trim(pointer,UDim2.fromScale(.5,.5),UDim2.fromOffset(5,5),'18303A')
@@ -94,7 +100,15 @@ local function uiFor(player)
         local angle=age*.52-.72
         eye.CFrame=CFrame.lookAt(center+V(10.5*math.cos(angle),4,10.5*math.sin(angle)),center)
     end
-    local function show(l,t)l.Visible=t~=nil and t~='';l.Text=t or '' end
+    local function show(l,t)
+        l.Visible=t~=nil and t~=''
+        if l==goal and t then
+            local size=workspace.CurrentCamera.ViewportSize
+            local fs=clamp(size.Y*.023,13,18)
+            l.Size=UDim2.fromOffset(math.min(size.X*.37,math.max(120,fs*(utf8.len(t)*.97+3.2))),fs*2.13)
+        end
+        l.Text=t or ''
+    end
     return {scale=scale,measure=measure,gui=gui,shade=shade,goal=goal,sub=sub,hint=hint,click=click,icon=icon,
         waypoint=waypoint,show=show,skip=skip,clear=clear,award=award,spin=spin}
 end
@@ -178,7 +192,7 @@ function P.start(h,cp)
         t=0;stage=name;table.clear(keys)
         rigs[1]:cockpit(name=='play' and first)
         lag=0
-        if name~='play' then pitch=0;a.pitch=0;Board.inset(nil) end
+        if name~='play' then Deck.clearView(deck,cam.CFrame.Position,a,false);pitch=0;a.pitch=0;Board.inset(nil) end
         if name=='foot' then gui.shade.BackgroundTransparency=1;blur.Size=0 end
     end
     local function shot(at,focus,fov,bump)
@@ -189,9 +203,9 @@ function P.start(h,cp)
         for _,b in s.actors do
             if models[b.id] then continue end
             if b.infantry then
-                models[b.id]=Deck.soldier(deck.root)
+                models[b.id]=Deck.soldier(deck)
             else
-                local m=(b.kind=='light' and h.scout or h.enemy):Clone()
+                local m=(b.kind=='light' and h.scout or b.kind=='boss' and h.chief or h.enemy):Clone()
                 m.Parent=deck.root;models[b.id]=m;rigs[b.id]=h.Rig.new(m,false)
             end
         end
@@ -269,9 +283,10 @@ function P.start(h,cp)
             end
             if r then r:draw(m,dt,age,false)
             else Deck.trooper(models[m.id],m,age) end
+            if m.down and age<3.1 then Deck.burn(deck,m,models[m.id],age,h) end
         end
         for _,item in s.loot do
-            if not item.model then item.model=Deck.loot(deck.root,item) end
+            if not item.model then item.model=Deck.loot(deck,item) end
             if item.taken and not item.removed then
                 item.removed=true;item.model:Destroy();h.sparks(V(item.x,3,item.z),21,h.orange,19);h.play('shell',.47,1.24)
             end
@@ -420,13 +435,14 @@ function P.start(h,cp)
         local pt,inside=cam:WorldToViewportPoint(v)
         local size=cam.ViewportSize
         local theta=M.wrap(math.atan2(v.X-origin.X,origin.Z-v.Z)-heading)
-        local x=inside and clamp(pt.X/size.X,.145,.855) or theta>0 and .85 or .15
+        local x=inside and clamp(pt.X/size.X,.135,.865) or theta>0 and .86 or .14
         local y=inside and clamp(pt.Y/size.Y-.11,.28,.63) or .42
         if math.abs(x-.5)<.13 then y=math.min(y,.335) end
         gui.waypoint.Position=UDim2.fromScale(x,y)
         local dist=math.floor((v-origin).Magnitude+.5)
         local arrow=inside and '' or theta>0 and '  ▶' or '◀  '
-        local marker=name..'  '..dist..' ST'
+        local marker=name..'   '..dist..' ST'
+        gui.waypoint.Size=UDim2.fromOffset(22+16*utf8.len(name)+8.9*(#tostring(dist)+4)+(inside and 0 or 18),27)
         show(gui.waypoint,theta>0 and (marker..arrow) or (arrow..marker))
     end
     local function cut(dt)
@@ -472,7 +488,7 @@ function P.start(h,cp)
             for _,arm in deck.arms do
                 local side=arm[3]
                 local offset=5-5*close+5.8*(pull-dock)+5*release
-                arm[1]:PivotTo((arm[2]+V(side*offset,2-3.4*close+.8*pull-.8*dock+3*release,-1.25))*A(0,0,side*.14*(pull-dock)))
+                Deck.drive(arm,(arm[2]+V(side*offset,2-3.4*close+.8*pull-.8*dock+3*release,-1.25))*A(0,0,side*.14*(pull-dock)))
                 if math.abs(t-1.53)<.17 or math.abs(t-3.55)<.21 then
                     h.sparks(pos(80+side*4.6,6.8,301),3,h.orange,14)
                 end
@@ -537,7 +553,7 @@ function P.start(h,cp)
         end
         local size=cam.ViewportSize
         gui.scale.Scale=clamp(math.min(size.X/980,size.Y/630),.5,1.18)
-        gui.measure.Scale=clamp(size.Y/740,.76,1.24)
+        gui.measure.Scale=clamp(math.min(size.X/954,size.Y/683),.66,1.24)
         if skip then
             skip=false
             if stage=='drop' then self.complete=true;return end
@@ -591,7 +607,10 @@ function P.start(h,cp)
                 depth=d;crate=item
             end
         end
-        if not stopped then h.camera(dt,dist,a,first,M,rigs[1],depth) end
+        if not stopped then
+            h.camera(dt,dist,a,first,M,rigs[1],depth)
+            Deck.clearView(deck,cam.CFrame.Position,a,not first)
+        end
         if not stopped and not s.dead and (s.phase=='exit' or s.phase=='cargo') then
             if tick%7.85<dt then boom() end
             cam.CFrame*=Dir.shock(tick-aftershock,s.phase=='exit' and .65 or .2)
@@ -606,7 +625,7 @@ function P.start(h,cp)
         elseif s.phase=='exit' then msg='비상 탈출   /   04번 강하 포드로 이동'
         elseif s.phase=='resupply' then msg='증원 접근 중   /   보급 상자를 부숴 탄약 확보'
         else msg=s.phase=='boss' and '화물칸 확보   /   BREAKER' or '잔여 병력 격퇴   /   '..(s.phase=='wave' and '2' or '3')..' · 3' end
-        show(gui.goal,msg)
+        show(gui.goal,not s.wait and not s.dead and msg or nil)
         g.rounds=s.phase~='cargo' and (launcherOn and ('일제 발사기   × '..s.bonus) or (s.ammo..' / 96')) or nil
         local nearby
         for _,item in s.loot do
@@ -628,7 +647,7 @@ function P.start(h,cp)
             elseif nearby then show(gui.sub,'아래로 조준해 공격   ·   '..nearby)
             elseif s.phase~='cargo' and s.ammo<13 and s.bonus==0 then show(gui.sub,'탄약 부족    •    F 근접 전환    /    상자를 부숴 보급') end
         end
-        if s.phase=='cargo' and not s.debris.open and not walked then show(gui.goal,'WASD    기체 이동') end
+        if s.phase=='cargo' and not s.debris.open and not walked then show(gui.goal,nil) end
         if s.phase=='wave' or s.phase=='last' then
             for _,m in s.actors do
                 if m.arrival and m.lift then
@@ -659,6 +678,7 @@ function P.start(h,cp)
             gui.click.Position=UDim2.fromOffset(w=='guard' and 19 or 2,3)
             show(gui.hint,hints[w])
         end
+        g.hideMark=stopped or gui.waypoint.Visible and s.phase=='wave'
         g.ship=true;g.shipWeapon=s.phase=='cargo' and '작업용 집게' or (not melee and launcherOn and '일제 발사기   [F]' or nil);g.noTarget=not b;g.assist=b and tracking and not melee and M.assist(a,b)
         local aimed=crate and M.vertical(a,{kind='supply'},depth,melee) and (not melee or depth<17)
             or b and math.abs(ang)<.83 and M.vertical(a,b,dist,melee)

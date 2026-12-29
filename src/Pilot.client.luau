@@ -15,11 +15,13 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.2';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.3';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
 local loading=curtain()
+local opening=loading.Parent:FindFirstChild('FirstFrame')
+if opening then opening:Destroy() end
 local dedicated,online=false,false
 local Rig=require(RS:WaitForChild('Rig'))
 local Panel=require(RS:WaitForChild('Panel'))
@@ -562,7 +564,7 @@ local function camera(dt,d,a,view,motor,rig,depth)
     -- Keep the camera in front of the two casting mouths and the valve banks.
 	if not first then
 		local dx,dz=at.X-a.x,at.Z-a.z
-		local fraction=motor and motor.trace(a.x,a.z,dx,dz,1) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
+		local fraction=motor and motor.trace(a.x,a.z,dx,dz,2.65) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
         cameraClearance=math.min(fraction,cameraClearance+(fraction-cameraClearance)*(1-math.exp(-dt*12)))
         if cameraClearance<1 then
             at=V(a.x+dx*cameraClearance,math.min(27,math.max(at.Y,17*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
@@ -657,7 +659,27 @@ local function save(n)
     checkpoint=math.max(checkpoint,n)
     wire:FireServer('writeChapter',n)
 end
-local enemy08,scout08,launcher08
+local enemy08,scout08,chief08,launcher08
+local function imperial(rank)
+    local model=pristine:Clone()
+    local m=Combat.new(rank==1 and 1 or 2,1,1).a
+    m.variant='VK'..rank
+    Brawler.install(model,m,'9D2630','DDCC9D')
+    -- Real luminous optics on both the mesh and the fallback frame.
+    local head=model:WaitForChild('Head')
+    local pivot=C(head:WaitForChild('Joint').Position)
+    local part=require(RS.CargoDeck).part
+    if rank==1 then
+        local lens=part(head,'Optic',pivot*C(0,.33,-1.475)*A(0,math.pi/2,0),.074,.56,.56,'FF4032',true)
+        lens.Shape=Enum.PartType.Cylinder
+    else
+        for _,j in {-1,1} do
+            part(head,'Optic',pivot*C(j*.435,.319,-1.427)*A(0,0,j*.227),.913,.112,.046,'FF3D32',true)
+        end
+        if rank==3 then part(head,'Optic',pivot*C(0,-.036,-1.447),.113,.597,.035,'FF5232',true) end
+    end
+    return model
+end
 playStory=function(cp)
     if starting or match or boarding then return end
     starting=true;dock:versus();dock.busy=true
@@ -665,15 +687,14 @@ playStory=function(cp)
     local black=curtain()
     local ok,res=pcall(function()
         if not enemy08 then
-            enemy08=pristine:Clone()
-            Brawler.install(enemy08,Combat.new().a,'932F27','F5F4EB')
+            scout08=imperial(1)
+            chief08=imperial(3)
             launcher08=pristine:Clone()
             Brawler.install(launcher08,Combat.new(2,1,4).a)
-            scout08=pristine:Clone()
-            Brawler.install(scout08,Combat.new(1,1,1).a,'932F27','F5F4EB')
+            enemy08=imperial(2)
         end
         return require(RS.Prologue).start({
-            loader=Brawler,template=d07,launcher=launcher08,enemy=enemy08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
+            loader=Brawler,template=d07,launcher=launcher08,enemy=enemy08,chief=chief08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
             input=Input,finish=Finish,panel=ui,style=detailed,play=play,orange=orange,save=save,
             sparks=sparks,puff=puff,event=event,camera=camera,
             freeze=function(on) for _,pair in plumes do pair[2].TimeScale=on and 0 or 1 end end,

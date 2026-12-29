@@ -175,3 +175,63 @@ for name,c in modules.Motion do
     end
 end
 print('PASS shared boarding for duel seats 1 and 2, cockpit handoff, skip and motion tracks')
+
+-- Exercise the fitted (non-proxy) deck layout via the same client functions.
+-- Real mesh buffers and allocation limits are checked separately in skin083.
+do
+    local D,Deck=modules.Distress,modules.CargoDeck
+    local sim=D.start(modules.ShipMotor,1)
+    local totals={}
+    local function detail(key,parent,pose)
+        totals[key]=(totals[key] or 0)+1
+        local offset=v(.04,.07,.16)
+        local p=Deck.part(parent,key,pose*cf(offset),1,1,1,'273849')
+        function p:IsA(cls) return cls=='MeshPart' or cls=='BasePart' end
+        function p:SetAttribute(k,val) self[k]=val end
+        function p:GetAttribute(k) return self[k] end
+        return p,offset
+    end
+    local o=Deck.build(D,sim,{fittings=fittings,detail=detail},make())
+    assert(#o.cover==6 and #o.arms==2 and totals.ServoArm==2 and totals.ServoBase==2)
+    assert(totals.Manifold>0 and totals.Fracture>0 and totals.Shrapnel>=12)
+    local pods=0
+    for _,item in o.root.Sockets:GetChildren() do
+        if item.Name=='EscapePod' then
+            pods+=1
+            assert(item.EscapePod.Size.X==2)
+        end
+    end
+    assert(pods==6)
+    assert(o.hatches.shop.m.Stencil.Transparency==1 and not o.hatches.shop.m.Stencil.CanQuery)
+    for _,arm in o.arms do
+        local goal=arm[2]+v(1.2,-1.4,0)
+        Deck.drive(arm,goal)
+        assert((arm[1].PrimaryPart.Position-goal.Position).Magnitude<.001)
+        assert(math.abs((arm[5].Position-arm[4]).Magnitude*2-arm[5].Size.X)<.001)
+    end
+    for _,entry in o.cover do
+        local player={x=entry.x,z=entry.z+14}
+        local cargo=entry.model[entry.model.Name]
+        local eye=v(entry.x,10,entry.z-3)
+        Deck.clearView(o,eye,player,true)
+        assert(cargo.LocalTransparencyModifier==.83 and not entry.model.Origin.LocalTransparencyModifier)
+        Deck.clearView(o,eye,player,false)
+        assert(cargo.LocalTransparencyModifier==0)
+    end
+    for _,p in sim.loot do assert(Deck.loot(o,p).Kit) end
+    local suit=Deck.soldier(o)
+    local m={id=3,x=6,z=10,yaw=0,infantry=true,arrival=0}
+    Deck.trooper(suit,m,0)
+    assert((suit.LegL.Position-v(5.4,1.07,10.16)).Magnitude<.0001)
+    m.arrival=2;m.walk=.87
+    Deck.trooper(suit,m,0)
+    assert(math.abs(suit.LegL.Position.Z-suit.LegR.Position.Z)>.8)
+    local sparks,puffs=0,0
+    local fx={sparks=function()sparks+=1 end,puff=function()puffs+=1 end}
+    m.infantry=false
+    local previous=totals.Shrapnel
+    for _,age in {0,.1,.54,4} do Deck.burn(o,m,make(),age,fx) end
+    assert(totals.Shrapnel==previous+1 and sparks==1 and puffs==2)
+    o.root:Destroy()
+    print('PASS fitted chapter deck, 6 cover fades, weld anchors, supplies, articulated infantry, wreck FX and 6 pod mounts')
+end
