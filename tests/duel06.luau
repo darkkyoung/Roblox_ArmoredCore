@@ -184,3 +184,21 @@ end
 m.g.a.hp=900;m.g.b.hp=1000;m.age=179.99;hub:step(.02)
 assert(m.g.result=='WIN') -- 900/1000 > 1000/1260
 print('PASS asymmetric simulated input/snapshot delay, movement reconciliation and armor-ratio tiebreak')
+
+hub,msg=fixture()
+m=pair(hub,l,r,one,one);ready(hub,m)
+for _,pitch in {0/0,math.huge,1.5,-2,'0'} do
+    local bad=input(1);bad.pitch=pitch;bad.hold=true
+    hub:message(l,'input',m.id,bad)
+    assert(m.input[1].seq==0)
+end
+local high=input(1);high.pitch=.65;high.hold=true
+hub:message(l,'input',m.id,high);hub:step(1/30)
+local mirror=Net.view(C,2,one,one)
+Net.receive(mirror,2,msg[r].state[1])
+assert(mirror.b.pitch==.65 and mirror.a.hp==1000 and mirror.events[1].y>13)
+local level=input(2);level.pitch=0;level.hold=true
+hub:message(l,'input',m.id,level)
+for _=1,5 do hub:step(1/30) end
+assert(m.g.b.hp<1000)
+print('PASS pitch validation, authoritative high miss, seat 2 ray height, level hit')

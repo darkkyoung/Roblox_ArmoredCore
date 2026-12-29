@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.1.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -68,13 +68,13 @@ prior,_,v04=inspect(Path("dist/Mechfight-v0.4.rbxl").read_bytes())
 _,_,v05=inspect(Path("dist/Mechfight-v0.5.rbxl").read_bytes())
 assert current[b'BalanceConfig']==Path("src/BalanceConfig.luau").read_bytes()
 assert v05[b'Combat']==v04[b'Combat']
-for name in ("Audio","Rig","Finish"):
+for name in ("Audio","Finish"):
     assert current[name.encode()]==v05[name.encode()]
     assert current[name.encode()]==v04[name.encode()]
 for name in ("Audio",):
     source=Path("src",name+".luau").read_bytes()
     assert source in previous and source in sources,name
-print("PASS v0.5 byte-identical rigs, finishing and sound + embedded BalanceConfig")
+print("PASS v0.5 byte-identical finishing and sound + embedded BalanceConfig")
 Path("build/legacy-brawler.luau").write_bytes(next(b for b in old if b"function Brawler.install(" in b))
 Path('build/legacy-enamel.luau').write_bytes(legacy[b'Enamel'])
 import json
@@ -115,16 +115,18 @@ assert rs['DuelWire'].attrib['class']=='RemoteEvent' and rs['DuelNet'].attrib['c
 server=children(children(xml)['ServerScriptService'])
 assert server['DuelHub'].attrib['class']=='ModuleScript' and server['Solo'].attrib['class']=='Script'
 assert all(server[name].attrib["class"]=="ModuleScript" for name in ["MatchQueue","MatchService"])
+_,_,v08=inspect(Path('dist/Mechfight-v0.8.rbxl').read_bytes())
+Path('build/Base08.luau').write_bytes(v08[b'Combat'].replace(b"require('./BalanceConfig')",b"require('../src/BalanceConfig')"))
 _,_,v07=inspect(Path("dist/Mechfight-v0.7.rbxl").read_bytes())
-for key in (b"Combat",b"BalanceConfig",b"Rig",b"Finish",b"Audio",b"DuelNet",b"DuelHub",b"MatchQueue",b"MatchService"):
-    assert current[key]==v07[key],key
+for key in (b"BalanceConfig",b"Finish",b"Audio",b"MatchQueue",b"MatchService"):
+    assert current[key]==v07[key]==v08[key],key
 for key in (b"Clamp",b"Freight",b"EscapePod"):
     geometry(current[key])
-print("PASS v0.7 combat, balance, pilot poses, sound, matchmaking and PvP unchanged; 3 chapter meshes")
+print("PASS v0.7 balance, finish, sound and matchmaking unchanged; 3 chapter meshes")
 _,_,v06=inspect(Path("dist/Mechfight-v0.6.rbxl").read_bytes())
-for key in (b"Combat",b"BalanceConfig",b"Rig",b"Finish",b"Audio",b"DuelNet"):
+for key in (b"BalanceConfig",b"Finish",b"Audio"):
     assert current[key]==v06[key],key
-print("PASS v0.6 combat, balance, rig, sound, finish and prediction byte-identical")
+print("PASS v0.6 balance, sound and finish byte-identical")
 scene=children(children(xml)['Workspace'])['Foundry']
 assert children(children(children(xml)['StarterPlayer'])['StarterPlayerScripts'])['Pilot'].attrib['class']=='LocalScript'
 assert len(children(scene)['Cover'].findall('Item'))==4

@@ -1,7 +1,7 @@
 -- Compact snapshot format. Never send live fighter references, profiles or geometry.
 local Net={}
 local fields={'x','z','yaw','vx','vz','kx','kz','hp','heat','energy','stun','dash','boostCD',
-    'gunCD','punchCD','punch','flash','hurt','hit','spin','walk','steps','queued','guardTime','guard','hot'}
+    'gunCD','punchCD','punch','flash','hurt','hit','spin','walk','steps','queued','guardTime','guard','hot','pitch'}
 local function pack(m)
     local data={}
     for i,key in fields do data[i]=m[key] end
@@ -11,7 +11,7 @@ end
 function Net.snapshot(g)
     local fx={}
     for i,e in g.events do
-        fx[i]={e.kind,e.a.id,e.b and e.b.id or 0,e.v or 0,e.x or 0,e.z or 0,e.first==true}
+        fx[i]={e.kind,e.a.id,e.b and e.b.id or 0,e.v or 0,e.x or 0,e.z or 0,e.first==true,e.y or 0}
     end
     table.clear(g.events)
     return {pack(g.a),pack(g.b),g.time,g.stop,fx,g.result or ''}
@@ -27,7 +27,7 @@ function Net.receive(g,seat,state)
         if i~=0 then return i==seat and g.a or g.b end
     end
     for _,e in state[5] do
-        table.insert(g.events,{kind=e[1],a=actor(e[2]),b=actor(e[3]),v=e[4],x=e[5],z=e[6],first=e[7]})
+        table.insert(g.events,{kind=e[1],a=actor(e[2]),b=actor(e[3]),v=e[4],x=e[5],z=e[6],first=e[7],y=e[8]})
     end
     if state[6]~='' then
         g.result=state[6]
@@ -47,7 +47,7 @@ function Net.forecast(C,g,history)
     for _,cmd in history do
         for tick=1,cmd.ticks do
             if stop>0 then stop-=C.dt;continue end
-            C.predict(a,{x=cmd.x,z=cmd.z,yaw=cmd.yaw,guard=cmd.guard,dash=tick==1 and cmd.dash,
+            C.predict(a,{x=cmd.x,z=cmd.z,yaw=cmd.yaw,pitch=cmd.pitch,guard=cmd.guard,dash=tick==1 and cmd.dash,
                 punch=cmd.melee and (cmd.hold or (tick==1 and cmd.tap)),cancel=cmd.cancel})
         end
     end

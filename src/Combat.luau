@@ -1,4 +1,4 @@
--- Deterministic planar duel. +yaw turns right. All durations in seconds.
+-- Deterministic duel with planar locomotion and elevated aim. +yaw turns right. All durations in seconds.
 local C = {dt = 1/120, covers = {}}
 local sin,cos,sqrt,abs,clamp = math.sin,math.cos,math.sqrt,math.abs,math.clamp
 for _,x in {-40,40} do
@@ -11,7 +11,7 @@ local drive,rules=B.drive,B.rules
 C.drive=drive
 local function mech(id,z,yaw,frame,tool,gun)
     local f,t,w=B.frames[frame],B.tools[tool],B.guns[gun]
-    return {id=id,x=0,z=z,yaw=yaw,vx=0,vz=0,kx=0,kz=0,hp=f.hp,maxHp=f.hp,heat=0,energy=100,hot=false,
+    return {id=id,pitch=0,x=0,z=z,yaw=yaw,vx=0,vz=0,kx=0,kz=0,hp=f.hp,maxHp=f.hp,heat=0,energy=100,hot=false,
         stun=0,guard=false,guardTime=0,dash=0,boostCD=0,gunCD=0,punchCD=0,punch=0,
         frame=f,tool=t,gun=w,mid=tool,rid=gun,charge=t.wind,flash=0,hurt=0,hit=0,spin=0,walk=0,steps=0,queued=0}
 end
@@ -52,9 +52,30 @@ function C.trace(x,z,dx,dz,pad)
 	end
 	return first,obj
 end
+-- The sensor ray starts at the visor. Positive pitch points upward.
+C.pitchLimit=math.rad(66)
+function C.elevate(value,mouse)
+    return clamp(value-(mouse or 0)*drive.mouse*.77,-C.pitchLimit,C.pitchLimit)
+end
+function C.height(a,depth)
+    if a.infantry then return 3.55 end
+    return 11.2+math.tan(a.pitch or 0)*math.max(0,depth-1.8)
+end
+function C.vertical(a,b,d,melee)
+    local y=C.height(a,d)
+    local top=b.infantry and 5.8 or b.kind=='supply' and 4.6 or 13
+    local spread=melee and 2 or 0
+    return y>=-spread and y<=top+spread
+end
+function C.endPoint(a,d)
+    local y=C.height(a,d)
+    if y<0 then return 1.8-11.2/math.tan(a.pitch),0 end
+    if C.ceiling and y>C.ceiling then return 1.8+(C.ceiling-11.2)/math.tan(a.pitch),C.ceiling end
+    return d,y
+end
 function C.assist(a,b)
     local d,angle=C.relative(a,b)
-    return d<=a.gun.reach and math.abs(angle)<=math.rad(B.aim.degrees)
+    return C.vertical(a,b,d,false) and d<=a.gun.reach and math.abs(angle)<=math.rad(B.aim.degrees)
         and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
 end
 -- Ranged assistance can only reduce user input. It never turns toward a target.
@@ -153,6 +174,7 @@ local timers={'stun','dash','boostCD','gunCD','punchCD','flash','hurt','hit','qu
 local function update(g,a,u,h)
 	for _,k in timers do a[k]=math.max(0,a[k]-h) end
 	a.yaw=u.yaw or a.yaw
+    a.pitch=clamp(u.pitch or a.pitch,-C.pitchLimit,C.pitchLimit)
 	if u.punch then a.queued=.135 end
 	a.heat=math.max(0,a.heat-h*(a.gunCD>0 and rules.shotCooling or a.frame.cool))
 	if a.heat<=rules.hotReset then a.hot=false end
@@ -261,16 +283,17 @@ local function strike(g,a,b)
     local d,ang=C.relative(a,b)
     local dx,dz=sin(a.yaw),-cos(a.yaw)
     local reach=melee and a.tool.reach or a.gun.reach
-    local clear=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
+    local clear=C.vertical(a,b,d,melee) and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
     if not melee and a.rid==3 then
         local hits=0
         for i=-3,3 do
             local angle=a.yaw+i*.073
             local x,z=sin(angle),-cos(angle)
             local dist=C.trace(a.x,a.z,x*reach,z*reach,0)*reach
+            local py;dist,py=C.endPoint(a,dist)
             local hit=clear and d<=reach and d-3<dist and abs(ang-i*.073)<1.5 and abs(sin(ang-i*.073)*d)<4.1
             if hit then hits+=1 end
-            table.insert(g.events,{kind='pellet',a=a,b=hit and b or nil,x=x,z=z,v=hit and d-2 or dist,first=i==-3})
+            table.insert(g.events,{kind='pellet',a=a,b=hit and b or nil,x=x,z=z,v=hit and d-2 or dist,y=hit and C.height(a,d) or py,first=i==-3})
         end
         if hits>0 then impact(g,a,b,false,dx,dz,hits*a.gun.dmg) end
         return
@@ -280,16 +303,20 @@ local function strike(g,a,b)
         for j=-3,3,2 do
             local x,z=dx*length-dz*j,dz*length+dx*j
             local t=C.trace(a.x,a.z,x,z,0)
-            local shot={x=a.x+x*t,z=a.z+z*t,a=a,b=b,dx=dx,dz=dz,life=.12+length*t/184+(j+3)*.017,blocked=t<1}
+            local depth,y=C.endPoint(a,length*t)
+            t=math.min(t,depth/math.max(.001,length))
+            local shot={x=a.x+x*t,z=a.z+z*t,y=y,a=a,b=b,dx=dx,dz=dz,life=.12+length*t/184+(j+3)*.017,blocked=t<1}
             table.insert(g.salvos,shot)
-            table.insert(g.events,{kind='launch',a=a,x=shot.x,z=shot.z,v=shot.life,first=j==-3})
+            table.insert(g.events,{kind='launch',a=a,x=shot.x,z=shot.z,y=shot.y,v=shot.life,first=j==-3})
         end
         return
     end
     local aim=melee and abs(ang)<.83 or (not melee and abs(ang)<1.5 and abs(sin(ang)*d)<4.1)
     local dist=C.trace(a.x,a.z,dx*reach,dz*reach,0)*reach
+    local py;dist,py=C.endPoint(a,dist)
     local landed=aim and d<=reach and d-3<dist and clear
     emit(g,melee and 'ram' or 'gun',a,landed and b or nil,dist)
+    g.events[#g.events].y=landed and C.height(a,d) or py
     if landed then impact(g,a,b,melee,dx,dz) end
 end
 local function fly(g,h)
@@ -300,8 +327,8 @@ local function fly(g,h)
         table.remove(g.salvos,i)
         local b=p.b
         local x,z=b.x-p.x,b.z-p.z
-        table.insert(g.events,{kind='blast',a=p.a,x=p.x,z=p.z})
-        if not p.blocked and x*x+z*z<=8*8 and C.trace(p.x,p.z,x,z,0)==1 then
+        table.insert(g.events,{kind='blast',a=p.a,x=p.x,z=p.z,y=p.y})
+        if not p.blocked and p.y<=(b.infantry and 5.8 or 13) and x*x+z*z<=8*8 and C.trace(p.x,p.z,x,z,0)==1 then
             impact(g,p.a,b,false,p.dx,p.dz)
         end
     end

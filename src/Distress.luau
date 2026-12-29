@@ -9,6 +9,14 @@ D.tiles={
  {-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},
  {0},{0,1},{-2,-1,0,1,2},{-2,-1,0,1,2}
 }
+-- Each hatch is set into a closed edge of a deck tile. The wall remains
+-- authoritative for projectiles and pilots while the boarding party crosses.
+D.bays={
+    {x=40,d=180,dir=-1,trigger=111,finish=156},
+    {x=80,d=140,dir=1,trigger=129,finish=164},
+    {x=-20,d=400,dir=1,trigger=350,finish=-1,side=true},
+}
+D.lifts={{-23,639},{23,639}}
 D.route={{0,80},{0,160},{80,160},{80,300},{80,360},{0,360},{0,490},{0,570},{0,725},{20,790}}
 D.checkpoints={{0,35},{80,300},{0,529},{0,649}}
 D.supplies={{-40,160,'repair'},{120,240,'repair'},{-40,440,'salvo'},{-76,567,'ammo'},{72,619,'repair'},{42,730,'ammo'}}
@@ -92,13 +100,18 @@ function D.start(M,cp)
         b.profile.rangedDelay=b.infantry and .47 or .24
         b.profile.fireDuty=.36
         if kind=='light' then b.frame=M.frames[1] end
+        if self.phase=='wave' or self.phase=='last' then
+            b.lift=x<0 and 1 or 2
+            local pad=D.lifts[b.lift]
+            b.x=pad[1];b.z=z(pad[2]);b.rise=-17;b.arrival=0
+        end
         table.insert(self.actors,b)
         return b
     end
     function s:target()
         local score,best=math.huge,nil
         for _,b in self.actors do
-            if b.hp<=0 then continue end
+            if b.hp<=0 or b.arrival then continue end
             local d,t=M.relative(a,b)
             local w=d+math.abs(t)*24+(M.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)<1 and 300 or 0)
             if w<score then score=w;best=b end
@@ -114,15 +127,36 @@ function D.start(M,cp)
         self.chief=self:add(0,611,870,'12 / BREAKER','boss')
         self:target()
     end
+    local function breach(index)
+        local port=D.bays[index]
+        local scout=index==3
+        local b=s:add(port.x,port.d,scout and 160 or 65,scout and '바르켄 정찰대' or '바르켄 보병',scout and 'light' or 'trooper')
+        b.bay=index;b.arrival=0;b.yaw=port.side and math.pi/2 or port.dir==1 and 0 or math.pi
+        if port.side then b.x-=9 else b.z=z(port.d-9*port.dir) end
+    end
     if cp==1 then
-        s:add(13,159,65,'바르켄 보병','trooper')
-        s:add(65,164,65,'바르켄 보병','trooper')
+        breach(1);breach(2)
         s:add(81,221,155,'초계 메카','patrol')
-    elseif cp==2 then s:add(-2,410,160,'바르켄 정찰대','light')
+    elseif cp==2 then breach(3)
     elseif cp==3 then s:boss() end
     function s:equip()
         self.route=5;self.phase='armed';self.shop.open=true;self.cp=2
-        self:add(-2,410,160,'바르켄 정찰대','light')
+        breach(3)
+    end
+    local function enter(m,pos,h)
+        local port=m.bay and D.bays[m.bay]
+        if port and pos<port.trigger and m.arrival==0 then return end
+        m.arrival+=h
+        local t=math.clamp((m.arrival-.65)/1.55,0,1)
+        if port then
+            local start=port.side and port.x-9 or port.d-9*port.dir
+            local x=start+(port.finish-start)*t
+            if port.side then m.x=x else m.z=z(x) end
+            m.walk=t*math.abs(port.finish-start)
+        else
+            m.rise=-17*(1-t*t*(3-2*t))
+        end
+        if t==1 then m.arrival=nil end
     end
     local function reward(item)
         if item.kind=='ammo' then s.ammo=math.min(96,s.ammo+42);s.notice='기관포 탄약 보급'
@@ -136,7 +170,7 @@ function D.start(M,cp)
         for _,p in s.loot do
             if p.taken then continue end
             local d,t=M.relative(a,p)
-            if d<dist and math.abs(t)<(a.slam and .96 or .8) and (a.slam and d<17 or a.shot and d<95 and math.abs(math.sin(t)*d)<4)
+            if M.vertical(a,{kind='supply'},d,a.slam) and d<dist and math.abs(t)<(a.slam and .96 or .8) and (a.slam and d<17 or a.shot and d<95 and math.abs(math.sin(t)*d)<4)
                 and M.trace(a.x,a.z,p.x-a.x,p.z-a.z,0)==1 then dist=d;found=p end
         end
         return found,dist
@@ -160,8 +194,13 @@ function D.start(M,cp)
         a.rid=volley and 4 or 1;a.gun=M.guns[a.rid]
         M.motor(g,a,u,h)
         local active={}
+        local arriving=false
         for _,m in self.actors do
             if m.hp<=0 then continue end
+            if m.arrival then
+                enter(m,pos,h)
+                if m.arrival then arriving=true;continue end
+            end
             table.insert(active,m)
             local d,ang=M.relative(m,a)
             local cmd={}
@@ -194,7 +233,7 @@ function D.start(M,cp)
             local target,short=nil,math.huge
             for _,m in active do
                 local d,t=M.relative(a,m)
-                if d<short and math.abs(t)<(a.slam and .83 or 1.5) and (a.slam or math.abs(math.sin(t)*d)<4.1)
+                if M.vertical(a,m,d,a.slam) and d<short and math.abs(t)<(a.slam and .83 or 1.5) and (a.slam or math.abs(math.sin(t)*d)<4.1)
                     and M.trace(a.x,a.z,m.x-a.x,m.z-a.z,0)==1 then short=d;target=m end
             end
             local box,len=impactBox()
@@ -204,8 +243,17 @@ function D.start(M,cp)
                 if volley then self.bonus-=1 else self.ammo-=1 end
             end
             local dummy={x=a.x+math.sin(a.yaw)*300,z=a.z-math.cos(a.yaw)*300}
+            -- End a picked-up launcher volley on the box instead of the far bulkhead.
+            if box and volley and shot then
+                dummy.x=a.x+math.sin(a.yaw)*len
+                dummy.z=a.z-math.cos(a.yaw)*len
+            end
             M.attack(g,a,target or dummy)
-            if box then reward(box) end
+            if box then
+                local e=g.events[#g.events]
+                if e.kind=='gun' then e.v=len;e.y=math.clamp(M.height(a,len),.1,4.6) end
+                reward(box)
+            end
             if shot and self.lesson=='fire' then self.lesson='approach' end
             if not shot and self.lesson=='counter' then self.lesson='dash';self.next=g.time+.45 end
         end
@@ -242,9 +290,9 @@ function D.start(M,cp)
             self.cp=3;self.cut='intro';a.rid=1;a.gun=M.guns[1];table.clear(g.salvos);self.ammo=math.max(36,self.ammo)
         elseif self.phase=='resupply' and g.time>=self.next then
             self.phase='wave';self:add(-21,637,255,'L03 / SWIFT','light')
-        elseif self.phase=='wave' and not self:target() then
+        elseif self.phase=='wave' and not arriving and not self:target() then
             self.phase='last';self:add(-19,635,295,'L03 / SWIFT','light');self:add(19,636,410,'D07 / RAIDER','heavy')
-        elseif self.phase=='last' and not self:target() then
+        elseif self.phase=='last' and not arriving and not self:target() then
             self.cp=4;self.phase='exit';self.bonus=0;self.exit.open=true;self.route=9
         elseif self.phase=='exit' and near(a,20,790,15) then self.cut='drop' end
         self:target()

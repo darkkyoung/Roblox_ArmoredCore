@@ -1,6 +1,10 @@
-# FILAMENT · MECHFIGHT v0.8
+# FILAMENT · MECHFIGHT v0.8.1
 
-[**Mechfight-v0.8.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.rbxl) · [챕터 00 조난 신호 · 조작 및 테스트](docs/v0.8.md)
+[**Mechfight-v0.8.1.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.1.rbxl) · [변경 사항과 테스트 순서](docs/v0.8.1.md)
+
+**v0.8.1**에서 마우스로 위아래를 조준할 수 있다. 챕터 00, 훈련, AI 대전과 1대1 PvP에서 기체 자세와 공격 높이가 함께 바뀐다. V로 1인칭에서 가드와 피격 반응을 확인할 수 있다. 챕터 가이드는 현재 구도를 유지한다.
+
+[이전 v0.8 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.rbxl) · [챕터 00 조난 신호 · 조작 및 테스트](docs/v0.8.md)
 
 **첫 실행** — Roblox Studio에서 내려받은 파일을 열고 F5를 누른다. 포지 연방 화물선에서 1세대 작업용 메카에 탑승해 바르켄 제국의 침입을 저지하고 행성으로 강하한다. 화물선은 플레이 중에 생성된다. 기존 모드를 먼저 확인하려면 챕터에서 P를 누른 뒤 Backspace로 격납고에 들어간다.
 
@@ -37,6 +41,7 @@
 
 | 입력 | 동작 |
 |---|---|
+| 마우스 이동 | 좌우 회전과 상하 조준. Q 근접 추적 시에도 높이는 직접 조절 |
 | 좌클릭 | 선택한 무기로 공격. 원거리 무기와 회전 절단기는 누른 채 반복 가능 |
 | 우클릭 | 정면 방어, 강타 직전에 누르면 패링 |
 | F | 근접과 원거리 전환. 전환한 뒤 새로 클릭해 공격 |

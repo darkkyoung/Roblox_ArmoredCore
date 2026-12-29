@@ -50,9 +50,10 @@ local function rig()
     return {cockpit=noop,draw=noop,feet={},fist=v(0,7,0),muzzle=v(0,7,0)}
 end
 local saved=1
+local images,inside,frozen=0,false,false
 local args={player={WaitForChild=noop},template=make(),launcher=make(),enemy=make(),scout=make(),Rig={new=rig},
  panel={show=noop,update=noop},input=input,loader={fittings=noop},finish={},play=noop,
- sparks=noop,puff=noop,event=noop,fx=noop,camera=noop,save=function(n) saved=n end}
+ sparks=noop,puff=noop,event=noop,fx=noop,camera=function(_,_,_,view) images+=1;inside=view end,freeze=function(v) frozen=v end,save=function(n) saved=n end}
 local story=modules.Prologue.start(args,1)
 local sim=story.state
 local function frame(n) for _=1,n do story:frame(1/30) end end
@@ -61,15 +62,23 @@ local function send(k,down)
 end
 frame(250);send('W',true);frame(330);send('W',false)
 send('W',true);frame(125);assert(sim.wait=='claw')
+local function checkFreeze(view)
+    local before,clock=images,sim.g.time
+    frame(18)
+    assert(before>0 and images==before and inside==view and frozen and clock==sim.g.time)
+end
+checkFreeze(false)
 send('fire',true);frame(34);assert(sim.debris.open)
 local a=sim.g.a
 a.z=-700;a.x=80;frame(200);assert(saved==2)
 sim.bonus=3;frame(2);assert(a.rid==4)
+send('V',true);frame(2);assert(inside)
 a.z=-924;a.x=0;frame(106);assert(saved==3 and sim.wait=='fire' and sim.bonus==3)
+checkFreeze(true)
 send('guard',true);frame(5);assert(sim.wait=='fire')
 send('P',true);send('fire',true);frame(3);assert(sim.wait=='fire')
 send('P',true)
-send('fire',true);send('fire',false);frame(150);assert(sim.wait=='guard')
+send('fire',true);send('fire',false);frame(150);assert(sim.wait=='guard');checkFreeze(true)
 send('guard',true);send('guard',false);frame(20);assert(sim.wait=='switch')
 send('F',true);send('fire',true);frame(45);assert(sim.wait=='dash')
 send('LeftShift',true);frame(24);assert(sim.wait=='track')

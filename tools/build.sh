@@ -19,9 +19,10 @@ luau tests/balance.luau
 luau tests/duel06.luau
 python3 tests/global07.py
 luau build/global07.luau
-rojo build -o dist/Mechfight-v0.8.rbxl
+rojo build -o dist/Mechfight-v0.8.1.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
+luau tests/aim081.luau
 python3 tests/asset.py
 luau tests/arsenal.luau
 python3 tests/smoke.py

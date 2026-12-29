@@ -5,7 +5,7 @@ def replace(start,end,code):
     global s
     a=s.index(start); b=s.index(end,a)
     s=s[:a]+code+'\n'+s[b:]
-replace('function C.trace','function C.assist','-- The chapter supplies a ray test against the current deck.')
+replace('function C.trace','-- The sensor ray','C.ceiling=32 -- Ship bulkheads are provided by Distress.')
 replace('local function confine','local function separate','local function confine(a) C.clip(a) end')
 s=s.replace("require('./BalanceConfig')","require('../src/BalanceConfig')")
 s=s.replace('return C\n','C.motor,C.split,C.attack,C.flight,C.brain=update,separate,strike,fly,ai\nreturn C\n')

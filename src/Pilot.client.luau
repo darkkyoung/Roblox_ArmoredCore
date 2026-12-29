@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.1';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
@@ -166,11 +166,12 @@ local melee=false
 local changeTime=-1
 local ventTimer=0
 local proximity=0
+local pitch=0
 local function clear()
 	table.clear(held);punch=false;dash=false
 end
 local function reset()
-	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;shake=0;kick=0;fovKick=0
+	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;pitch=0;shake=0;kick=0;fovKick=0
 	ready=false;paused=false;melee=false;changeTime=-1;clear()
 	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
@@ -435,6 +436,7 @@ local function event(e,actor,session)
     local g=session or g
 	local a,b=e.a,e.b
 	local near=a==g.a
+    local inside=session and session.inside or not session and first
 	local dir=V(sin(a.yaw),0,-cos(a.yaw))
 	local pos=V(a.x,7.55,a.z)
 	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
@@ -442,7 +444,7 @@ local function event(e,actor,session)
 	local k=e.kind
 	if k=='launch' then
         local from=model.muzzle
-        local to=V(e.x,7.7,e.z)
+        local to=V(e.x,e.y or 7.7,e.z)
         local part=fxPart();part.Color=orange;part.Size=V(.36,.36,1.54)
         table.insert(flights,{part=part,from=from,to=to,start=g.time,duration=e.v})
         if e.first then
@@ -450,12 +452,12 @@ local function event(e,actor,session)
             if near then shake=.35 end
         end
     elseif k=='blast' then
-        local at=V(e.x,7.7,e.z)
+        local at=V(e.x,e.y or 7.7,e.z)
         sparks(at,16,orange,27);burst(at,dir,orange,2.8);puff(at,5,1.78);flare(at,3)
         play('shell',.29,.75)
     elseif k=='pellet' then
         local from=model.muzzle
-        local to=pos+V(e.x,0,e.z)*e.v
+        local to=V(a.x+e.x*e.v,e.y or 7.55,a.z+e.z*e.v)
         local len=(to-from).Magnitude
         if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.068,.087) end
         if e.first then
@@ -465,7 +467,7 @@ local function event(e,actor,session)
         end
         if b or e.v<a.gun.reach then sparks(to,5,orange,18) end
     elseif k=='gun' then
-		local to=b and V(b.x,b.infantry and 3.6 or 7.8,b.z)-dir*2.8 or pos+dir*e.v
+		local to=b and V(b.x,e.y or 7.8,b.z)-dir*2.8 or V(a.x,e.y or 7.55,a.z)+dir*e.v
 		local from=model.muzzle
 		local len=(to-from).Magnitude
 		if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.092,.074) end
@@ -495,7 +497,16 @@ local function event(e,actor,session)
 		else play('air',.39*vol,.84) end
 	elseif k=='hit' or k=='block' or k=='parry' then
 		ui:feedback(e)
-		if not near then shake=math.max(shake,.3) end
+		if not near then
+            shake=math.max(shake,.3)
+            if inside then
+                local blocked=k~='hit'
+                local force=blocked and .44 or math.clamp((e.v or 0)/130,.32,1)
+                kick+=.043*force;shake=math.max(shake,force*.83);fovKick=-2.6*force
+                local c=workspace.CurrentCamera.CFrame
+                if c then sparks(c.Position+c.LookVector*5+c.RightVector*(g.time%2>1 and 1.6 or -1.6),blocked and 14 or 7,blocked and blue or orange,12) end
+            end
+        end
 		if k~='hit' then local posBlock=V(b.x,8,b.z)-dir*4
 			sparks(posBlock,20,blue,22);burst(posBlock,dir,blue,2)
 			play('ring',k=='parry' and .74 or .34,k=='parry' and 1.44 or 1.09) end
@@ -510,7 +521,7 @@ for _,model in scene:WaitForChild('Cover'):GetChildren() do
 	local pivot=model:WaitForChild('Mold').Position
 	table.insert(occluded,{x=pivot.X,z=pivot.Z,parts=model:GetChildren(),fade=false})
 end
-local function camera(dt,d,a,view,motor)
+local function camera(dt,d,a,view,motor,rig,depth)
     local first=if motor then view else first
 	local cam=workspace.CurrentCamera
 	if not cam then return end
@@ -523,16 +534,23 @@ local function camera(dt,d,a,view,motor)
 	local bounce=math.abs(cos(a.walk*math.pi/6.4))*step
 	local blend=clamp((34-d)/22,0,1)
 	proximity+=(blend*blend*(3-2*blend)-proximity)*(1-math.exp(-dt*13))
-	local eye=first and V(0,9.69-.16*bounce,-2.01) or V(8.8+8.2*proximity,15.3+6.5*proximity-.22*bounce,23.6-11.2*proximity)
-	local target=V(0,7.7,-math.max(10.4,d))
-	local at=face:PointToWorldSpace(eye)
-	local focus=face:PointToWorldSpace(target)
-	-- Keep the camera in front of the two casting mouths and the valve banks.
+	local elevation=a.pitch or 0
+    local look=face*A(elevation,0,0)
+    local distance=math.clamp(depth or d,8,180)
+    local focus=face:PointToWorldSpace(V(0,Combat.height(a,distance),-distance))
+    local back=23.6-11.2*proximity
+    local eye=V(8.8+6*proximity,clamp(15.3+5*proximity-.22*bounce-sin(elevation)*back,3,27),back*cos(elevation))
+    local at=face:PointToWorldSpace(eye)
+    if first then
+        at=(rig or rigs[1]).eye or face:PointToWorldSpace(V(0,11.2,-1.8))
+        focus=at+look.LookVector*distance
+    end
+    -- Keep the camera in front of the two casting mouths and the valve banks.
 	if not first then
 		local dx,dz=at.X-a.x,at.Z-a.z
 		local fraction=motor and motor.trace(a.x,a.z,dx,dz,1) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
 		if fraction<1 then
-			at=V(a.x+dx*fraction,at.Y+8*(1-fraction),a.z+dz*fraction)
+			at=V(a.x+dx*fraction,math.min(27,at.Y+6*(1-fraction)),a.z+dz*fraction)
 		end
 	end
 	-- Hide only scenery behind the pilot that crosses the chase camera ray.
@@ -551,8 +569,10 @@ local function camera(dt,d,a,view,motor)
 	shake*=math.exp(-dt*10);kick*=math.exp(-dt*15);fovKick*=math.exp(-dt*8)
 end
 local function steering(dt)
+    local delta=Input:GetMouseDelta()
+    pitch=Combat.elevate(pitch,delta.Y)
     if not (tracking and melee) then
-        local mouse=Input:GetMouseDelta().X
+        local mouse=delta.X
         yaw=Combat.wrap(yaw+Combat.manual(g.a,g.b,mouse,key(K.Right)-key(K.Left),dt,tracking))
     end
 end
@@ -560,14 +580,15 @@ local function networkFrame(dt)
     local m=match
     if not m.live or g.result then return g.a,g.b end
     if not paused then
-        if tracking and melee then yaw=Combat.follow(g.a,g.b,dt) else steering(dt) end
+        steering(dt)
+        if tracking and melee then yaw=Combat.follow(g.a,g.b,dt) end
     end
     m.elapsed+=dt
     local guard=held.guard==true
     if m.elapsed>=1/30 or punch or dash or held.tap or held.cancel or guard~=(m.lastGuard==true) then
         m.lastGuard=guard
         m.seq+=1
-        local cmd={seq=m.seq,x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),yaw=yaw,
+        local cmd={seq=m.seq,pitch=pitch,x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),yaw=yaw,
             ticks=math.max(1,math.round(m.elapsed/Combat.dt)),melee=melee,lock=tracking and melee and not paused,
             guard=guard,dash=dash,tap=punch or held.tap==true,
             hold=held.fire==true or held.saw==true,cancel=held.cancel==true or paused}
@@ -589,7 +610,7 @@ local function networkFrame(dt)
         return target
     end
     blend('pilot',actor)
-    actor.yaw=yaw
+    actor.yaw=yaw;actor.pitch=pitch
     local other=table.clone(g.b)
     -- Bounded visual lead for ordinary walking. Never rewind hits, dashes or hit stop.
     if m.latency and g.stop<=0 and other.stun<=0 and other.dash<=0 and other.punch<=0 then
@@ -636,7 +657,9 @@ playStory=function(cp)
         return require(RS.Prologue).start({
             loader=Brawler,template=d07,launcher=launcher08,enemy=enemy08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
             input=Input,finish=Finish,panel=ui,style=detailed,play=play,orange=orange,save=save,
-            sparks=sparks,puff=puff,event=event,camera=camera,fx=function(dt,sim)
+            sparks=sparks,puff=puff,event=event,camera=camera,
+            freeze=function(on) for _,pair in plumes do pair[2].TimeScale=on and 0 or 1 end end,
+            fx=function(dt,sim)
                 light.Brightness*=math.exp(-dt*24);animateFX(dt);updateFlights(sim)
             end},cp)
     end)
@@ -699,7 +722,7 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 			lag-=Combat.dt
             if tracking and melee then yaw=Combat.follow(g.a,g.b,Combat.dt) end
 			u.fire=not melee and (held.fire or held.tap) and not held.guard
-			u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash
+			u.pitch=pitch;u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash
 			local canConsume=g.stop<=0
 			Combat.step(g,u)
 			if canConsume then held.cancel=false;held.tap=false;punch=false;dash=false end
@@ -729,7 +752,7 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
     clearShot=clearShot and d<=g.a.gun.reach
     if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
-	ui:update(g,d,first,tracking,ready,paused,dt,clearShot,g.time,melee,changeTime,detailed)
+	ui:update(g,d,first,tracking,ready,paused,dt,clearShot and Combat.vertical(pilotPose,enemyPose,d,melee),g.time,melee,changeTime,detailed)
 end)
 
 -- Reserve a single scratch mesh at a time. Let the avatar walk while the racks fill.

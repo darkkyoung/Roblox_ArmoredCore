@@ -19,12 +19,12 @@ local function lamp(p,tint,r,power)
 end
 local function sign(o,cf,w,h,msg,tint)
     local p=box(o,'Placard',cf,w,h,.24,dark)
-    local g=Instance.new('SurfaceGui');g.Face=Enum.NormalId.Back;g.LightInfluence=.12;g.Parent=p
+    local g=Instance.new('SurfaceGui');g.Face=Enum.NormalId.Back;g.SizingMode=Enum.SurfaceGuiSizingMode.PixelsPerStud;g.PixelsPerStud=28;g.LightInfluence=.12;g.Parent=p
     local l=Instance.new('TextLabel');l.Size=UDim2.fromScale(1,1);l.BackgroundTransparency=1;l.TextScaled=true
-    l.Text=msg;l.TextColor3=color(tint or cream);l.Font=Enum.Font.GothamBold;l.Parent=g
+    l.TextWrapped=false;l.Text=msg;l.TextColor3=color(tint or cream);l.Font=Enum.Font.GothamBold;l.Parent=g
 end
 function Deck.build(D,s,loader,template,small)
-    local o={root=group(workspace,'MF08 • CARGO 07'),clamps={},arms={},lamps={},leaks={},hatches={}}
+    local o={root=group(workspace,'MF08 • CARGO 07'),smoke={},bays={},pads={},clamps={},arms={},lamps={},leaks={},hatches={}}
     local scenery=group(o.root,'Structure')
     local sockets=group(o.root,'Sockets')
     local function prop(key,cf)
@@ -43,9 +43,17 @@ function Deck.build(D,s,loader,template,small)
     local function bay(x,t)
         local cf=at(x,0,t)
         for _,j in {-1,1} do
-            part(cf*C(j*10,-.39,0),19.95,.76,39.9,iron,false,'Slab')
-            part(cf*C(j*13,.008,0),.35,.032,39.9,'B28B42')
-            part(cf*C(j*15,.008,0),.65,.04,39.9,dark)
+            -- Cut two 16 x 16 wells across the seams of the aft floor tiles.
+            if t==640 and (x==0 or x==-40*j) then
+                part(cf*C(j*10,-.39,-13.5),19.95,.76,12.96,iron,false,'Slab')
+                part(cf*C(j*10,-.39,14.5),19.95,.76,10.96,iron,false,'Slab')
+                local width=x==0 and 15 or 9
+                part(cf*C(j*width*.5,-.39,1),width-.04,.76,16,iron,false,'Slab')
+            else
+                part(cf*C(j*10,-.39,0),19.95,.76,39.9,iron,false,'Slab')
+                part(cf*C(j*13,.008,0),.35,.032,39.9,'B28B42')
+                part(cf*C(j*15,.008,0),.65,.04,39.9,dark)
+            end
             part(cf*C(j*13,31,0),1.4,1.8,40,dark)
         end
         part(cf*C(0,33,0),40,2,40,dark)
@@ -63,8 +71,59 @@ function Deck.build(D,s,loader,template,small)
             for _,x in row do bay(x*40,(i-1)*40) end
         end
     end
+    local function shutter(cf,span,height)
+        local door=group(o.root,'Shutter')
+        for j=1,6 do
+            box(door,'Segment',cf*C(0,(j-.5)*height/6,0),span,height/6-.05,1.25,iron)
+        end
+        for _,j in {-1,1} do
+            box(door,'Safety',cf*C(j*(span/2-1),height/2,0),1.25,height,1.36,amber)
+            part(cf*C(j*(span/2+1),height/2,0),2,height,2.2,steel)
+        end
+        part(cf*C(0,height+1,0),span+4,2.2,2.3,dark)
+        local beacon=part(cf*C(0,height+1,0),7,.45,2.5,red,true)
+        return {door=door,closed=door:GetPivot(),light=lamp(beacon,red,22,.28),height=height}
+    end
+    for i,port in D.bays do
+        local cf=at(port.x,0,port.d)*A(0,port.side and math.pi/2 or port.dir==1 and math.pi or 0,0)
+        o.bays[i]=shutter(cf,19,17)
+        for _,j in {-1,1} do
+            part(cf*C(15*j,15,0),11,34,2,iron)
+            part(cf*C(10*j,11,-9),1,23,18,iron)
+        end
+        part(cf*C(0,25,0),21,14,2,dark)
+        part(cf*C(0,11,-18),21,24,2,dark)
+        part(cf*C(0,-.5,-9),21,1,18,steel)
+        part(cf*C(0,22,-9),21,1,18,dark)
+        light(cf*C(0,16,-8),red,20,1.5)
+    end
+    o.blast=shutter(at(0,0,619),33,19)
+    for i,spot in D.lifts do
+        local cf=at(spot[1],0,spot[2])
+        part(cf*C(0,-18,0),17,.3,17,dark)
+        local pad=part(cf*C(0,.16,8),4,.13,.42,red,true)
+        local leaves={}
+        for _,j in {-1,1} do
+            part(cf*C(j*8.2,-9,0),.4,18,16,dark)
+            part(cf*C(0,-9,j*8.2),16,18,.4,dark)
+            leaves[j]=part(cf*C(j*4,-.13,0),7.96,.24,15.96,iron)
+        end
+        local signal=lamp(pad,red,24,0)
+        for _,j in {-1,1} do
+            part(cf*C(j*8,.15,0),.4,.1,17,amber)
+            part(cf*C(0,.15,j*8),17,.1,.4,amber)
+            part(cf*C(j*8,8,-8),1,16,1,steel)
+        end
+        local plate=part(cf*C(0,-17,0),15,.38,15,steel)
+        o.pads[i]={cf=cf,plate=plate,light=signal,leaves=leaves}
+    end
     for _,b in s.boxes do
         if not b.wall or (small and b.z< -499) then continue end
+        local portal=false
+        for _,port in D.bays do
+            if b.x==port.x and b.z==D.z(port.d) then portal=true end
+        end
+        if portal then continue end
         local cf=C(b.x,0,b.z)*A(0,b.h>b.w and math.pi/2 or 0,0)
         part(cf*C(0,15,0),40,34,1.7,iron)
         for _,j in {-1,1} do
@@ -116,7 +175,12 @@ function Deck.build(D,s,loader,template,small)
         for _,p in {{0,117},{18,167},{79,226},{0,458},{-27,45},{34,76},{58,630},{-12,710}} do
             local cf=at(p[1],0,p[2])
             local node=part(cf*C(-8,2,0),1,.2,1,amber,true)
-            local smoke=Instance.new('Smoke');smoke.Color=color('63707A');smoke.Opacity=.24;smoke.RiseVelocity=4;smoke.Size=5;smoke.Parent=node
+            local smoke=Instance.new('ParticleEmitter')
+            smoke.Texture='rbxasset://textures/particles/smoke_main.dds'
+            smoke.Color=ColorSequence.new(color('63707A'));smoke.Size=NumberSequence.new(4.5)
+            smoke.Transparency=NumberSequence.new(.84,1);smoke.Speed=NumberRange.new(3,5)
+            smoke.Lifetime=NumberRange.new(1.3,2.6);smoke.Rate=6;smoke.Parent=node
+            table.insert(o.smoke,smoke)
             table.insert(o.leaks,node.Position)
             for j=1,10 do
                 part(cf*C(rng:NextNumber(-14,10),.21,rng:NextNumber(-8,8))*A(.1,j*.88,j*.045),rng:NextNumber(.5,4),.6,rng:NextNumber(.8,3),j%3==0 and '90441F' or dark)
@@ -149,7 +213,7 @@ function Deck.build(D,s,loader,template,small)
         end
         part(at(80,.02,300),24,.08,22,'715134')
         sign(scenery,at(80,15,258),25,4,'03   /   RETROFIT')
-        sign(scenery,at(0,18,652),38,5,'04    CARGO    BLOCK   A')
+        sign(scenery,at(0,22,658),28,3.6,'04  /  POD BAY')
         sign(scenery,at(0,15,90),24,4,'02    FREIGHT     >>>')
         for _,p in D.supplies do sign(scenery,at(p[1],9,p[2]+5),12,2.5,'+   SUPPLY','83F0DE') end
         for i=1,6 do

@@ -14,7 +14,7 @@ local function loadout(t)
 end
 Hub.loadout=loadout
 local function stick(yaw)
-    return {x=0,z=0,yaw=yaw,seq=0,ack=0,age=0}
+    return {x=0,z=0,pitch=0,yaw=yaw,seq=0,ack=0,age=0}
 end
 function Hub.new(C,Net,send)
     local self={links={},matches={},limits={},nextId=0}
@@ -62,6 +62,8 @@ function Hub.new(C,Net,send)
         if type(v)~='table' or not integer(v.seq,s.seq+1,2147483647)
             or not integer(v.x,-1,1) or not integer(v.z,-1,1)
             or type(v.yaw)~='number' or not (math.abs(v.yaw)<=math.pi+.001) then return end
+        if v.pitch~=nil and (type(v.pitch)~='number' or not (math.abs(v.pitch)<=C.pitchLimit)) then return end
+        s.pitch=v.pitch or 0
         local melee=v.melee==true
         if melee~=s.melee or v.cancel==true or v.guard==true then
             s.tap=false;s.cancel=true
@@ -118,7 +120,7 @@ function Hub.new(C,Net,send)
     local function control(s,a,b,consume)
         if s.age>.35 then
             s.x=0;s.z=0;s.guard=false;s.hold=false;s.dash=false;s.tap=false;s.lock=false
-            s.yaw=a.yaw;s.cancel=true
+            s.yaw=a.yaw;s.pitch=a.pitch;s.cancel=true
         end
         local yaw
         if s.lock then
@@ -128,7 +130,8 @@ function Hub.new(C,Net,send)
             local maxTurn=C.dt*12*a.frame.turn/100
             yaw=C.wrap(a.yaw+math.clamp(C.wrap(s.yaw-a.yaw),-maxTurn,maxTurn))
         end
-        local u={x=s.x,z=s.z,yaw=yaw,guard=s.guard,dash=s.dash,cancel=s.cancel,
+        local pitch=s.pitch
+        local u={x=s.x,z=s.z,yaw=yaw,pitch=pitch,guard=s.guard,dash=s.dash,cancel=s.cancel,
             fire=not s.guard and not s.melee and (s.hold or s.tap),
             punch=not s.guard and s.melee and (s.tap or (s.hold and a.mid==3))}
         if consume then

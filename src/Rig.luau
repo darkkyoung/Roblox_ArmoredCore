@@ -22,6 +22,7 @@ function Rig.new(model,enemy)
 	return self
 end
 function Rig:cockpit(on)
+    self.inside=on
 	for _,p in self.hidden do
 		p.LocalTransparencyModifier=on and 1 or 0
 		for _,d in p:GetChildren() do
@@ -42,7 +43,7 @@ function Rig:draw(m,delta,ko,staging)
 	if m.hp<=0 and ko>1.35 and self.settled then return end
 	self.settled=m.hp<=0 and ko>1.35
 	self.rendered=true
-	local root=C(m.x,0,m.z)*A(0,-m.yaw,0)
+	local root=C(m.x,m.rise or 0,m.z)*A(0,-m.yaw,0)
 	local v=V(m.vx,0,m.vz)
 	local speed=math.min(1,v.Magnitude/20)
 	local phase=m.walk*math.pi/6.4
@@ -58,10 +59,17 @@ function Rig:draw(m,delta,ko,staging)
 	local down=.41*speed*math.abs(cos(phase))^3+.42*wind+.72*guard+.53*hit+dead*3.6
 	local lean=root:VectorToObjectSpace(v)
 	local twist=sin(phase)*speed*.061
-	local torso=root*C(.23*sin(phase)*speed,8.7-down,.62*hit+.43*wind-.76*slam)
-		*A(.005*lean.Z+.23*hit-.18*slam-.74*dead,.29*slam-.24*wind+twist,-.005*lean.X+.08*hit+.22*dead+twist*.68)
+	local pitch=m.pitch or 0
+    self.bend=(self.bend or pitch)+(pitch-(self.bend or pitch))*(1-math.exp(-delta*17))
+    local bend=self.bend*.34
+    local torso=root*C(.23*sin(phase)*speed,8.7-down,.62*hit+.43*wind-.76*slam)
+		*A(bend+.005*lean.Z+.23*hit-.18*slam-.74*dead,.29*slam-.24*wind+twist,-.005*lean.X+.08*hit+.22*dead+twist*.68)
 	self:pose('Hull',torso)
-	self:pose('Head',torso*C(0,2.8,-.22)*A(.05*recoil-.39*dead,-.25*slam+.22*wind,0))
+	local head=torso*C(0,2.8,-.22)*A(pitch-bend+.05*recoil-.39*dead,-.25*slam+.22*wind,0)
+    self:pose('Head',head)
+    -- Mount the eye on the head, keeping aim orientation independent of gait and roll.
+    local mount=C(head.Position)*root.Rotation*A(pitch,0,0)
+    self.eye=(mount*C(0,-.3,-1.58)).Position
 	for _,side in {-1,1} do
 		local id=side<0 and 'L' or 'R'
 		local neutral=(root*C(side*2.22,1,0)).Position
@@ -96,14 +104,20 @@ function Rig:draw(m,delta,ko,staging)
 		local arm=torso*C(side*4.12,.53,0)*A(.07*speed*side*sin(phase)+(side==1 and (wind*.5-slam*.48) or recoil*.09)-guard*.76,0,0)
 		self:pose('Arm'..id,arm)
 		local elbow=arm*C(0,-2.51,0)
-		local base=C(elbow.Position)*root.Rotation
+		local base=C(elbow.Position)*root.Rotation*A(pitch,0,0)
+        -- Use the existing weapon geometry. Brace both wrists below the visor,
+        -- leaving a viewing slit between them even at full elevation.
+        if self.inside then
+            base=mount*C(side*(3.84-1.02*guard),-4.18+1.5*guard+.19*speed*sin(phase),-1.35-1.05*guard)
+        end
+        local brace=self.inside and .35 or 1
 		if side==-1 then
-			local gun=base*C(0,.24+guard*.6,recoil*.49)*A(.075+.075*recoil+.54*guard-.84*dead,-.052-guard*.36,0)
+			local gun=base*C(0,.24+guard*.6,recoil*.49)*A(.075+.075*recoil+.54*guard*brace-.84*dead,-.052-guard*.15,0)
 			self:pose('Gun',gun)
 			self:pose('Rotor',gun*C(0,0,-3.17)*A(0,0,(not m.rid or m.rid==1) and m.spin or 0))
 			self.muzzle=(gun*C(0,0,-(m.gun and m.gun.tip or 7.42))).Position
 		else
-			local drive=base*C(-guard*.86,.12+wind*.86+slam*.66,wind*.48)*A(.045+.19*wind+guard*.8-.91*dead,.1+.22*slam+.49*guard,0)
+			local drive=base*C(-guard*.62*brace,.12+wind*.86+slam*.66,wind*.48)*A(.045+.19*wind+guard*.8*brace-.91*dead,.1+.22*slam+.27*guard*brace,0)
 			if m.mid==2 then drive=drive*C(0,wind*1.35,0)*A(.71*wind-.12*slam,0,0) end
             self:pose('Drive',drive)
 			local ram=drive*C(0,0,-5-4.64*slam+wind*.83)

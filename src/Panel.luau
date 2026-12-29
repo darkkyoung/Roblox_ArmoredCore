@@ -31,47 +31,42 @@ function Panel.new(player)
 	ui.Parent=player:WaitForChild('PlayerGui')
 	local scales={}
 	local function dock(name,x,y,ax,ay,w,h,visible)
-		local f=box(ui,name,0,0,w,h,dark,visible and .09 or 1)
+		local f=box(ui,name,0,0,w,h,dark,visible and .23 or 1)
 		f.Position=UDim2.fromScale(x,y);f.AnchorPoint=Vector2.new(ax,ay)
 		local s=Instance.new('UIScale');s.Parent=f;table.insert(scales,s)
 		return f
 	end
 	local cab=box(ui,'Cab',0,0,1,1,dark,1,1)
 	cab.Size=UDim2.fromScale(1,1)
-	local function bolt(parent,x,y)
-		local b=box(parent,'Socket',0,0,12,12,dark,0,5)
-		b.AnchorPoint=Vector2.new(.5,.5);b.Position=UDim2.fromScale(x,y)
-		box(b,'Cap',2,2,8,8,steel,0,6,45)
-		box(b,'Slot',3,5,6,2,dark,0,7,-24)
-	end
-	local function rail(x,y,w,h,a)
-		local f=box(cab,'RollCage',0,0,1,1,dark,0,2,a)
-		f.AnchorPoint=Vector2.new(.5,.5);f.Position=UDim2.fromScale(x,y);f.Size=UDim2.fromScale(w,h)
-		local trim=box(f,'Casting',0,0,1,1,steel,0,3)
-		trim.Size=UDim2.fromScale(.76,.77);trim.Position=UDim2.fromScale(.12,.115)
-		local inset=box(trim,'Rubber',0,0,1,1,back,0,4)
-		inset.Size=UDim2.fromScale(.94,.91);inset.Position=UDim2.fromScale(.03,.045)
-		for i=1,10 do
-			local t=(i-.5)/10
-			if w>h then bolt(f,t,.5) else bolt(f,.5,t) end
-		end
-		local rim=box(f,'Rust',0,0,1,1,color('A55A26'),.18,4)
-		rim.Size=UDim2.fromScale(w>h and .92 or .058,w>h and .068 or .9)
-		rim.Position=UDim2.fromScale(.045,.065)
-	end
-	for _,s in {-1,1} do
-		rail(.5+.487*s,.5,.058,1.62,-s*7)
-		rail(.5+.405*s,.09,.32,.066,22*s)
-		rail(.5+.395*s,.91,.34,.095,-s*19)
-	end
-	rail(.5,.014,1.1,.064,0);rail(.5,.981,1.1,.092,0)
-	local deck=dock('Console',.5,1,.5,1,394,65,true)
-	for i=-3,3 do box(deck,'Hazard',189+i*25,10,13,16,orange,.13,6,28) end
-	for _,side in {-1,1} do
-		for i=0,3 do box(deck,'Louver',192+side*142+i*7,9,4,21,steel,.24,6,9) end
-	end
-	local lamp=dock('RoofLight',.5,0,.5,0,172,23,true)
-	for i=0,4 do box(lamp,'Lamp',13+i*30,4,26,9,orange,.06,6) end
+    -- Short corner braces keep the instruments readable on wide displays.
+    for _,side in {0,1} do
+        for _,edge in {0,1} do
+            local f=box(cab,'Strut',0,0,1,1,back,.16,2)
+            f.Size=UDim2.fromScale(.011,.23)
+            f.Position=UDim2.fromScale(side*.989,edge*.77)
+            local bar=box(cab,'Trim',0,0,1,1,orange,.32,3)
+            bar.Size=UDim2.fromScale(.075,.005)
+            bar.Position=UDim2.fromScale(side*.925,edge*.995)
+        end
+    end
+    local visor=box(cab,'Impact',0,0,1,1,red,1,3)
+    visor.Size=UDim2.fromScale(1,1)
+    local edges={}
+    for _,i in {0,1} do
+        for j=1,5 do
+            local f=box(cab,'Visor',0,0,1,1,red,1,4)
+            f.Size=UDim2.fromScale(1,.019)
+            f.Position=UDim2.fromScale(0,i==0 and (j-1)*.019 or 1-j*.019)
+            table.insert(edges,{f,1-j/6})
+        end
+    end
+    local guardMarks={}
+    for _,side in {-1,1} do
+        local m=dock('Brace',.5,.5,.5,.5,2,2,false)
+        local strip=box(m,'Block',side*79,29,4,48,ice,.18,9,side*32)
+        table.insert(guardMarks,strip)
+    end
+    local severity,impactTint=0,red
 	local function meter(parent,name,y,w,tint)
 		local b=box(parent,name,16,y,w,10,steel,.36,6)
 		local fill=box(b,'Level',0,0,w,10,tint,0,7)
@@ -110,7 +105,9 @@ function Panel.new(player)
 		table.insert(cross,box(scope,'Confirm',49+math.cos(a)*11,45+math.sin(a)*11,2.5,10,orange,0,9,math.deg(a)-90))
 	end
 	local range=txt(scope,'Range',-60,77,220,18,'',13,ink,center)
-	local weapon=txt(scope,'Weapon',-90,98,280,20,'',14,ink,center)
+	local loadout=dock('Loadout',.5,.953,.5,1,244,52,false)
+    local weapon=txt(loadout,'Weapon',0,0,244,21,'',15,ink,center)
+    local rounds=txt(loadout,'Rounds',0,23,244,26,'',20,ice,center)
 	local alert=txt(scope,'Warning',-148,-34,396,25,'',18,orange,center)
 	local hit=txt(scope,'Damage',81,20,180,22,'',17,orange)
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
@@ -144,13 +141,18 @@ function Panel.new(player)
     local practice=dock('TrainingStats',.026,.084,0,0,257,66,true)
     local trainingTitle=txt(practice,'Title',14,5,230,24,'TRAINING  /  IRON PIT',15,orange)
     local stats=txt(practice,'Stats',14,30,235,26,'',14,ink)
-    function self:practice(enabled) practice.Visible=enabled;hold=0 end
+    function self:practice(enabled) practice.Visible=enabled;hold=0;severity=0 end
     local change=button(card,'Refit',0,148,260,40,'정비소',back,orange)
     local home=button(card,'Return',276,148,260,40,'격납고로 복귀',back,ink)
     change.Activated:Connect(function()self.refit(true)end)
     home.Activated:Connect(function()self.refit(false)end)
 	function self:feedback(e)
-		if e.a.id==1 then
+		if e.b and e.b.id==1 then
+            impactTint=e.kind=='parry' and ink or e.kind=='block' and ice or red
+            severity=math.max(severity,e.kind=='hit' and math.clamp((e.v or 0)/90,.52,1) or .82)
+            damage=e.kind=='parry' and 'PARRY' or e.kind=='block' and 'BLOCK' or ''
+            hold=.27
+        elseif e.a.id==1 then
 			damage=e.kind=='parry' and 'PARRY' or (e.kind=='block' and 'BLOCK' or ('−'..tostring(e.v)))
 			hold=.37
 		end
@@ -159,7 +161,7 @@ function Panel.new(player)
 		local size=workspace.CurrentCamera.ViewportSize
 		if size~=lastSize then
 			lastSize=size
-			local sc=math.clamp(math.min(size.X/1250,size.Y/685),.51,1.48)
+			local sc=math.clamp(math.min(size.X/1300,size.Y/775),.34,1.34)
 			for _,v in scales do v.Scale=sc end
 		end
 		local a,b=g.a,g.b
@@ -167,7 +169,20 @@ function Panel.new(player)
             local dmg=b.maxHp-b.hp
             stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
         end
-		cab.Visible=first;deck.Visible=first;lamp.Visible=first
+		cab.Visible=first
+        severity=math.max(0,severity-3.35*dt)
+        visor.BackgroundColor3=impactTint;visor.BackgroundTransparency=1-.16*severity
+        local critical=a.hp>0 and a.hp<=a.maxHp*.25
+        identity.TextColor3=critical and red or ink
+        local pulse=critical and .13*(1+math.sin(g.time*5)) or 0
+        for _,edge in edges do
+            edge[1].BackgroundColor3=severity>pulse and impactTint or red
+            edge[1].BackgroundTransparency=1-.64*math.max(severity,pulse)*edge[2]
+        end
+        for _,strip in guardMarks do
+            strip.Visible=first and a.guard
+            strip.BackgroundColor3=severity>.35 and ink or ice
+        end
 		rival.Text=g.pvp and ('PVP   '..b.frame.code..'   '..string.sub(g.rival,1,14)) or ('AI   /   '..b.frame.code..'   '..b.frame.name)
         if g.ship then rival.Text=b.name end
         countdown.Visible=g.count~=nil
@@ -194,22 +209,25 @@ function Panel.new(player)
 		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
 		weapon.Text=g.shipWeapon or (melee and a.tool.label or a.gun.label)..'   [F]'
 		weapon.TextColor3=melee and orange or ink
-		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
+		loadout.Visible=not ready and not g.result and not paused and not g.count
+        rounds.Text=g.rounds or ''
+        weapon.Position=UDim2.fromOffset(0,(g.rounds and 0 or 25)+5*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.1    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
 		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  우클릭 가드' or (a.guard and '방어 중' or '')))
-		identity.Text=a.frame.code..'  /  '..a.frame.name
+		if critical and alert.Text=='' then alert.Text='장갑 위험' end
+        identity.Text=a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)
         
         enemy.Visible=not ready and not g.noTarget;status.Visible=not ready;arm.Visible=not ready
         scope.Visible=not ready and not card.Visible and not g.count
 		if ready then
 			title.Text='MECHFIGHT   /   IRON PIT'
-			note.Text='WASD 이동   •   마우스 좌우 조준   •   Q 조준 보조   •   V 시점'
+			note.Text='WASD 이동   •   마우스 조준   •   Q 조준 보조   •   V 시점'
 			start.Text='[ SPACE ]   전투 시작'
 		elseif g.result then
 			title.Text=g.result=='WIN' and '승리   /   K.O.' or (g.result=='DRAW' and '동시 파괴' or '패배   /   K.O.')
@@ -228,7 +246,7 @@ function Panel.new(player)
             end
 		end
 		if g.ship then range.Visible=not g.noTarget else range.Visible=true end
-        help.Visible=not g.ship and not ready and (paused or (not g.result and time<10))
+        help.Visible=not g.ship and not ready and paused and not g.result
 	end
 	return self
 end
