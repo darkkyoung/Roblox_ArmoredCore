@@ -9,6 +9,17 @@ local Combat=require(RS:WaitForChild('Combat'))
 local Net=require(RS:WaitForChild('DuelNet'))
 local wire=RS:WaitForChild('DuelWire')
 local match
+local story,starting,boarding
+local checkpoint=1
+local function curtain()
+    local gui=Instance.new('ScreenGui')
+    gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
+    local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
+    return gui
+end
+local loading=curtain()
 local dedicated,online=false,false
 local Rig=require(RS:WaitForChild('Rig'))
 local Panel=require(RS:WaitForChild('Panel'))
@@ -23,6 +34,7 @@ local shell=scene:WaitForChild('Foundry07')
 local Brawler=require(RS:WaitForChild('Brawler'))
 local pristine=shell:Clone()
 local detailed=Brawler.install(shell)
+local d07=shell:Clone()
 local rigs={Rig.new(scene:WaitForChild('Foundry07'),false),Rig.new(scene:WaitForChild('Breaker12'),true)}
 local ui=Panel.new(Players.LocalPlayer)
 pcall(function() Starter:SetCoreGuiEnabled(Enum.CoreGuiType.All,false) end)
@@ -176,7 +188,21 @@ local function begin()
     ui:show(true)
     ui:practice(dock.training)
 end
-dock.start=begin
+local function embark(callback)
+    if not game.PlaceId then callback();return end
+    clear()
+    local a=g.a
+    rigs[1].feet={};rigs[1].rendered=false;rigs[1]:draw(a,.016,0,false)
+    local ok,b=pcall(function()
+        local root=C(a.x,0,a.z)*A(0,-a.yaw,0)
+        return require(RS.Boarding).new(root,Players.LocalPlayer,require(RS.CargoDeck).part,play)
+    end)
+    if not ok then warn(b);callback();return end
+    boarding={movie=b,t=0,after=callback}
+end
+dock.start=function()
+    reset();embark(begin)
+end
 -- Build from the same unposed, forward-facing template as the pilot.
 -- The combat yaw turns the red opponent toward the pilot on the first tick.
 local rival=scene:WaitForChild('Breaker12')
@@ -195,6 +221,7 @@ dock.prepare=function(index)
     fitRival(index,Combat.new(nil,nil,nil,index).b,'932F27','F5F4EB')
 end
 local function returnHome(garage)
+    if boarding then boarding.movie.model:Destroy();boarding=nil end
     match=nil
     dock:setQueue(nil)
     clearFlights();reset()
@@ -235,8 +262,20 @@ local notices={
     unavailable='매칭 서비스 연결 실패',cooldown='잠시 후 다시 신청해줘',timeout='대기 시간 종료',
     invalid='장비를 다시 선택해줘',cancel='대전 취소',
 }
+local playStory
 local function receive(kind,id,x,y,z,name)
+    if kind=='saveFailed' then dock:message('챕터 저장 실패  ·  이번 접속에서만 유지');return end
+    if kind=='resumeChapter' then checkpoint=id;return end
+    if kind=='progress' then
+        checkpoint=id
+        dock.busy=false
+        if id==5 then dock:home() end
+        if loading then loading:Destroy();loading=nil end
+        if id<5 and not match and not dedicated then playStory(id) end
+        return
+    end
     if kind=='route' then
+        if loading then loading:Destroy();loading=nil end
         if match then returnHome(false) end
         local retry
         if x=='stranded' then
@@ -260,6 +299,12 @@ local function receive(kind,id,x,y,z,name)
             dock.saved=table.clone(x.kit)
         end
         dock:home()
+        if x.kit and x.chapter and not dedicated then wire:FireServer('readChapter',1) end
+        if not dedicated and not x.kit and x.chapter then
+            dock.busy=true;wire:FireServer('readChapter',0)
+            return
+        end
+        if loading then loading:Destroy();loading=nil end
         if dedicated then
             dock:setQueue(notices.peer,false);wire:FireServer('installed',0)
         elseif x.requeue then
@@ -293,7 +338,10 @@ local function receive(kind,id,x,y,z,name)
         end
         clearFlights();reset();g=view;g.rival=name;g.count='상대 준비 중';yaw=g.a.yaw
         dock:versus();ui:show(true);ui:practice(false)
-        wire:FireServer('ready',id)
+        ui:show(false)
+        embark(function()
+            if match==state then ui:show(true);wire:FireServer('ready',id) end
+        end)
         return
     end
     if not match or match.id~=id then return end
@@ -337,6 +385,8 @@ dock.apply=function(nextChoice,paint,accent)
 end
 local function stop()
     dock.drag=false
+    if story then story:lost();return end
+    if boarding then return end
 	if not ready and not g.result and not g.count then paused=true end
 	clear()
 end
@@ -344,7 +394,9 @@ Input.WindowFocusReleased:Connect(stop)
 Gui.MenuOpened:Connect(stop)
 Input.InputBegan:Connect(function(input,used)
 	if used or Gui.MenuIsOpen or Input:GetFocusedTextBox() then return end
-	if ready then dock:input(input);return end
+	if story then story:key(input,true);return end
+    if boarding or starting then return end
+    if ready then dock:input(input);return end
     if g.count or (match and match.loading) then return end
 	local key=input.KeyCode
 	if key==K.V then
@@ -372,19 +424,21 @@ Input.InputBegan:Connect(function(input,used)
 	end
 end)
 Input.InputEnded:Connect(function(input)
+    if story then story:key(input,false);return end
 	if input.UserInputType==T.MouseButton1 then dock.drag=false end
 	held[input.KeyCode]=nil
 	if input.UserInputType==T.MouseButton1 then held.fire=false;held.saw=false
 	elseif input.UserInputType==T.MouseButton2 then held.guard=false end
 end)
 local function key(k) return held[k] and 1 or 0 end
-local function event(e)
+local function event(e,actor,session)
+    local g=session or g
 	local a,b=e.a,e.b
 	local near=a==g.a
 	local dir=V(sin(a.yaw),0,-cos(a.yaw))
 	local pos=V(a.x,7.55,a.z)
 	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
-	local model=rigs[a.id]
+	local model=actor or rigs[a.id]
 	local k=e.kind
 	if k=='launch' then
         local from=model.muzzle
@@ -411,7 +465,7 @@ local function event(e)
         end
         if b or e.v<a.gun.reach then sparks(to,5,orange,18) end
     elseif k=='gun' then
-		local to=b and V(b.x,7.8,b.z)-dir*2.8 or pos+dir*e.v
+		local to=b and V(b.x,b.infantry and 3.6 or 7.8,b.z)-dir*2.8 or pos+dir*e.v
 		local from=model.muzzle
 		local len=(to-from).Magnitude
 		if len>.15 then effect(CFrame.lookAt((from+to)*.5,to),V(0,0,0),white,len,.092,.074) end
@@ -456,11 +510,12 @@ for _,model in scene:WaitForChild('Cover'):GetChildren() do
 	local pivot=model:WaitForChild('Mold').Position
 	table.insert(occluded,{x=pivot.X,z=pivot.Z,parts=model:GetChildren(),fade=false})
 end
-local function camera(dt,d,a)
+local function camera(dt,d,a,view,motor)
+    local first=if motor then view else first
 	local cam=workspace.CurrentCamera
 	if not cam then return end
 	cam.CameraType=Enum.CameraType.Scriptable
-	local active=not paused and not ready and not g.count and not g.result and not Gui.MenuIsOpen
+	local active=motor~=nil or not paused and not ready and not g.count and not g.result and not Gui.MenuIsOpen
 	Input.MouseBehavior=active and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 	Input.MouseIconEnabled=not active
 	local face=C(a.x,0,a.z)*A(0,-a.yaw,0)
@@ -475,7 +530,7 @@ local function camera(dt,d,a)
 	-- Keep the camera in front of the two casting mouths and the valve banks.
 	if not first then
 		local dx,dz=at.X-a.x,at.Z-a.z
-		local fraction=math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
+		local fraction=motor and motor.trace(a.x,a.z,dx,dz,1) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
 		if fraction<1 then
 			at=V(a.x+dx*fraction,at.Y+8*(1-fraction),a.z+dz*fraction)
 		end
@@ -546,11 +601,80 @@ local function networkFrame(dt)
     end
     return actor,blend('enemy',other)
 end
-Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,function(dt)
+local function updateFlights(g)
+    for i=#flights,1,-1 do
+        local f=flights[i]
+        local t=(g.time-f.start)/f.duration
+        if t>=1 or g.result then
+            f.part:Destroy();table.remove(flights,i)
+        else
+            local at=f.from:Lerp(f.to,t)+V(0,7*sin(math.pi*t),0)
+            f.part.CFrame=CFrame.lookAt(at,f.to)
+            f.part.Transparency=0
+        end
+    end
+end
+local function save(n)
+    checkpoint=math.max(checkpoint,n)
+    wire:FireServer('writeChapter',n)
+end
+local enemy08,scout08,launcher08
+playStory=function(cp)
+    if starting or match or boarding then return end
+    starting=true;dock:versus();dock.busy=true
+    clearFlights();reset();ui:show(false);ui:practice(false)
+    local black=curtain()
+    local ok,res=pcall(function()
+        if not enemy08 then
+            enemy08=pristine:Clone()
+            Brawler.install(enemy08,Combat.new().a,'932F27','F5F4EB')
+            launcher08=pristine:Clone()
+            Brawler.install(launcher08,Combat.new(2,1,4).a)
+            scout08=pristine:Clone()
+            Brawler.install(scout08,Combat.new(1,1,1).a,'932F27','F5F4EB')
+        end
+        return require(RS.Prologue).start({
+            loader=Brawler,template=d07,launcher=launcher08,enemy=enemy08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
+            input=Input,finish=Finish,panel=ui,style=detailed,play=play,orange=orange,save=save,
+            sparks=sparks,puff=puff,event=event,camera=camera,fx=function(dt,sim)
+                light.Brightness*=math.exp(-dt*24);animateFX(dt);updateFlights(sim)
+            end},cp)
+    end)
+    starting=false;black:Destroy();dock.busy=false
+    if ok then story=res else
+        warn('Chapter 00',res);returnHome(false);dock:message('챕터 로딩 실패  ·  출력 확인')
+    end
+end
+dock.chapter=function() playStory(checkpoint==5 and 1 or checkpoint) end
+Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,function(dt)
 	dt=math.min(dt,.1)
 	if paused and not match then dt=0 end
 	clock+=dt
 	dock:tick()
+    if starting then return end
+    if boarding then
+        boarding.t+=dt
+        boarding.movie.step(math.min(1,boarding.t/4))
+        if boarding.t>=4 then
+            local done=boarding.after;boarding.movie.model:Destroy();boarding=nil;done()
+        end
+        return
+    end
+    if story then
+        Audio.mix(0,false,false)
+        local ok,err=pcall(story.frame,story,dt)
+        if not ok then warn('Chapter 00',err) end
+        if not ok or story.leave or story.complete or story.restart then
+            local restart,done=story.restart,story.complete
+            story:close();story=nil
+            if done then save(5) end
+            if restart then task.defer(playStory,restart) else
+                returnHome(false)
+                if done then dock:message('CHAPTER 00 완료  ·  강하 성공') end
+            end
+        end
+        return
+    end
     if ready then
         Audio.mix(0,false,false)
         local rig=rigs[1]
@@ -597,17 +721,7 @@ Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,functio
 	end
 	for _,e in g.events do event(e) end
 	table.clear(g.events);animateFX(dt)
-    for i=#flights,1,-1 do
-        local f=flights[i]
-        local t=(g.time-f.start)/f.duration
-        if t>=1 or g.result then
-            f.part:Destroy();table.remove(flights,i)
-        else
-            local at=f.from:Lerp(f.to,t)+V(0,7*sin(math.pi*t),0)
-            f.part.CFrame=CFrame.lookAt(at,f.to)
-            f.part.Transparency=0
-        end
-    end
+    updateFlights(g)
 	local d,angle=Combat.relative(pilotPose,enemyPose)
     g.assist=tracking and not melee and Combat.assist(pilotPose,enemyPose)
     camera(dt,d,pilotPose)

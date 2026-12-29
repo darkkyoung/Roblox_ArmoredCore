@@ -169,6 +169,7 @@ function Panel.new(player)
         end
 		cab.Visible=first;deck.Visible=first;lamp.Visible=first
 		rival.Text=g.pvp and ('PVP   '..b.frame.code..'   '..string.sub(g.rival,1,14)) or ('AI   /   '..b.frame.code..'   '..b.frame.name)
+        if g.ship then rival.Text=b.name end
         countdown.Visible=g.count~=nil
         if g.count then call.Text='DUEL     /     '..g.count end
         change.Visible=not g.pvp or g.result~=nil
@@ -191,11 +192,11 @@ function Panel.new(player)
         end
 		range.Text=string.format('%.0f ST',d)
 		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
-		weapon.Text=(melee and a.tool.label or a.gun.label)..'   [F]'
+		weapon.Text=g.shipWeapon or (melee and a.tool.label or a.gun.label)..'   [F]'
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.7    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
@@ -204,7 +205,7 @@ function Panel.new(player)
 		identity.Text=a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)
         
-        enemy.Visible=not ready;status.Visible=not ready;arm.Visible=not ready
+        enemy.Visible=not ready and not g.noTarget;status.Visible=not ready;arm.Visible=not ready
         scope.Visible=not ready and not card.Visible and not g.count
 		if ready then
 			title.Text='MECHFIGHT   /   IRON PIT'
@@ -226,7 +227,8 @@ function Panel.new(player)
                 start.Text='[ P ]   전투로'
             end
 		end
-		help.Visible=not ready and (paused or (not g.result and time<10))
+		if g.ship then range.Visible=not g.noTarget else range.Visible=true end
+        help.Visible=not g.ship and not ready and (paused or (not g.result and time<10))
 	end
 	return self
 end

@@ -107,7 +107,12 @@ function Dock.new(player,Combat,input,style,initial)
         meters[i]={label,bar,number,cell}
     end
     local scaleNote=text(stats,'Scale',216,112,196,26,'동종 최고 수치 기준',13,muted,Enum.TextXAlignment.Right)
+    local storyButton=button(nav,'Chapter00',4,-47,244,41,'싱글   /   00  조난 신호',function()
+        if not self.busy and not self.waiting and self.mode=='lobby' then self.chapter() end
+    end)
+    storyButton.TextColor3=orange
     local function redraw(note)
+        storyButton.Visible=not self.waiting
         local d=self.draft
         local a=Combat.new(d[1],d[2],d[3]).a
         local tab=self.tab

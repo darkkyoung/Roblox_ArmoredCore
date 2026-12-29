@@ -1,0 +1,210 @@
+-- Client-only set. One source of truth for bulkheads, physical limits and camera rays.
+local Deck={}
+local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
+local color=Color3.fromHex
+local dark,iron,steel,amber,red,cream='1A212A','394452','667481','D87620','FF402A','FFDB9B'
+local function group(root,key)
+    local o=Instance.new('Model');o.Name=key;o.Parent=root;return o
+end
+local function box(parent,name,cf,w,h,d,tint,lit)
+    local p=Instance.new('Part')
+    p.Name=name;p.Anchored=true;p.CanCollide=false;p.CanTouch=false;p.CanQuery=false
+    p.Size=V(w,h,d);p.CFrame=cf;p.Color=color(tint)
+    p.Material=lit and Enum.Material.Neon or Enum.Material.Metal
+    p.CastShadow=not lit;p.Parent=parent;return p
+end
+Deck.part=box
+local function lamp(p,tint,r,power)
+    local l=Instance.new('PointLight');l.Color=color(tint);l.Range=r;l.Brightness=power;l.Parent=p;return l
+end
+local function sign(o,cf,w,h,msg,tint)
+    local p=box(o,'Placard',cf,w,h,.24,dark)
+    local g=Instance.new('SurfaceGui');g.Face=Enum.NormalId.Back;g.LightInfluence=.12;g.Parent=p
+    local l=Instance.new('TextLabel');l.Size=UDim2.fromScale(1,1);l.BackgroundTransparency=1;l.TextScaled=true
+    l.Text=msg;l.TextColor3=color(tint or cream);l.Font=Enum.Font.GothamBold;l.Parent=g
+end
+function Deck.build(D,s,loader,template,small)
+    local o={root=group(workspace,'MF08 • CARGO 07'),clamps={},arms={},lamps={},leaks={},hatches={}}
+    local scenery=group(o.root,'Structure')
+    local sockets=group(o.root,'Sockets')
+    local function prop(key,cf)
+        local n=group(sockets,key)
+        box(n,'Origin',cf,.1,.1,.1,dark).Transparency=1
+        return n
+    end
+    local function part(cf,w,h,d,tint,lit,name)return box(scenery,name or 'Panel',cf,w,h,d,tint,lit)end
+    local function at(x,y,t)return C(x,y,D.z(t))end
+    local function light(cf,tint,range,b,flash)
+        local p=part(cf,5,.42,1.1,tint,true)
+        local l=lamp(p,tint,range,b)
+        if flash then table.insert(o.lamps,l) end
+    end
+    local rng=Random.new(208)
+    local function bay(x,t)
+        local cf=at(x,0,t)
+        for _,j in {-1,1} do
+            part(cf*C(j*10,-.39,0),19.95,.76,39.9,iron,false,'Slab')
+            part(cf*C(j*13,.008,0),.35,.032,39.9,'B28B42')
+            part(cf*C(j*15,.008,0),.65,.04,39.9,dark)
+            part(cf*C(j*13,31,0),1.4,1.8,40,dark)
+        end
+        part(cf*C(0,33,0),40,2,40,dark)
+        part(cf*C(0,30,18),40,1.5,1.5,steel,false,'Beam')
+        if t>=520 and t<=640 or t>=760 or t==280 or t==320 or (x==0 and t==40) then
+            local tint=t>=520 and 'D7E6FF' or cream
+            light(cf*C(0,24,0),tint,46,t>=520 and 2.2 or 1.9)
+            for _,j in {-1,1} do part(cf*C(0,24,j*1.8),9,.28,.9,tint,true) end
+            part(cf*C(0,24.6,0),11,.72,6,dark)
+            part(cf*C(0,28,0),.5,7,.5,iron)
+        else light(cf*C(-10,16,0),red,30,1.4,true) end
+    end
+    if small then bay(0,40) else
+        for i,row in D.tiles do
+            for _,x in row do bay(x*40,(i-1)*40) end
+        end
+    end
+    for _,b in s.boxes do
+        if not b.wall or (small and b.z< -499) then continue end
+        local cf=C(b.x,0,b.z)*A(0,b.h>b.w and math.pi/2 or 0,0)
+        part(cf*C(0,15,0),40,34,1.7,iron)
+        for _,j in {-1,1} do
+            part(cf*C(j*18,15,0),2.2,30,3.6,dark,false,'Girder')
+            part(cf*C(j*18,6,0),2.35,1,3.8,amber)
+            part(cf*C(j*9,9,0),16,13,1.95,'303A46')
+        end
+        part(cf*C(0,20,0),40,2,2.1,steel)
+        part(cf*C(0,2,0),40,1,2.3,dark)
+        part(cf*C(0,2.7,0),40,.2,2.42,'A16531')
+        part(cf*C(0,23,0),38,1,2.5,'753C25')
+        if rng:NextNumber()<.42 then
+            part(cf*C(0,13,0)*A(0,0,.32),12,6,2.28,dark)
+            for _=1,5 do
+                part(cf*C(rng:NextNumber(-8,8),rng:NextNumber(7,17),0)*A(.15,0,rng:NextNumber(-1,1)),.52,8,3,steel)
+            end
+        end
+    end
+    local function beam(x,t)
+        local cf=at(x,25,t)
+        part(cf,94,3,3,amber,false,'Bridge')
+        part(cf*C(0,1.7,0),94,.4,4,dark)
+        prop('Hoist',cf*C(20,-2,0))
+        for j=-3,3 do prop('Truss',cf*C(12*j,3,0)) end
+    end
+    beam(0,35)
+    for _,p in D.cargo do
+        if p[2]<=90 or small then continue end
+        local cf=at(p[1],5.35,p[2])
+        box(prop('Freight',cf),'Proxy',cf,14,10.5,16,iron)
+    end
+    if not small then
+        beam(0,585);beam(80,308)
+        for _,k in {'entry','exit','shop','debris'} do
+            local b=s[k];local cf=C(b.x,0,b.z);local m=group(o.root,k)
+            for _,j in {-1,1} do
+                part(cf*C(18*j,12,0),3,24,3,'A95723')
+                part(cf*C(16*j,8,0),.54,15,.8,cream,true)
+            end
+            if k=='debris' then
+                box(m,'Fallen',cf*C(0,4,0)*A(0,0,.09),36,8,3,steel)
+                for j=-3,3 do box(m,'Lock',cf*C(j*4,4,1.7)*A(0,0,.4),2,5,.4,amber) end
+            else
+                for j=1,8 do box(m,'Shutter',cf*C(0,j*2.6-1.3,0),34,2.48,1.4,iron) end
+                sign(m,cf*C(0,11,1),20,3,k=='exit' and 'EVAC   //   06' or k=='shop' and 'REFIT' or 'CARGO    A')
+            end
+            o.hatches[k]={m=m,cf=m:GetPivot(),lift=b.open and 1 or 0}
+        end
+        for _,p in {{0,117},{18,167},{79,226},{0,458},{-27,45},{34,76},{58,630},{-12,710}} do
+            local cf=at(p[1],0,p[2])
+            local node=part(cf*C(-8,2,0),1,.2,1,amber,true)
+            local smoke=Instance.new('Smoke');smoke.Color=color('63707A');smoke.Opacity=.24;smoke.RiseVelocity=4;smoke.Size=5;smoke.Parent=node
+            table.insert(o.leaks,node.Position)
+            for j=1,10 do
+                part(cf*C(rng:NextNumber(-14,10),.21,rng:NextNumber(-8,8))*A(.1,j*.88,j*.045),rng:NextNumber(.5,4),.6,rng:NextNumber(.8,3),j%3==0 and '90441F' or dark)
+            end
+            for j=1,4 do part(cf*C(j*1.5,28-j,0)*A(0,0,j*.19),.25,7+j*1.4,.2,dark) end
+        end
+        for _,p in {{-41,30},{39,60},{-36,86},{40,8}} do
+            local wreck=template:Clone();wreck.Parent=o.root
+            local dest=at(p[1],4,p[2])*A(0,p[1],1.34)
+            wreck:PivotTo(dest)
+            for _,v in wreck:GetDescendants() do
+                if v:IsA('BasePart') then v.Color=color('745958') end
+            end
+        end
+        part(at(-34,12,52)*A(0,0,-.94),4,46,4,amber)
+        prop('Hoist',at(-24,9,50)*A(.2,0,.85))
+        for _,j in {-1,1} do
+            part(at(j*12,9,36),2,18,3,amber)
+            part(at(j*12,2,36),3.4,4,4,dark)
+            local cf=at(80+j*15,0,300)
+            part(cf*C(0,2,0),6,4,7,dark)
+            part(cf*C(0,7,0)*A(0,0,-j*.36),3,12,3,amber)
+            local arm=group(o.root,'Welder')
+            box(arm,'Boom',cf*C(-j*4,11,0)*A(0,0,j*.5),10,2,2,amber)
+            box(arm,'Joint',cf*C(-j*8,9,0),3,3,3,dark)
+            box(arm,'Chuck',cf*C(-j*9,8,0),3,1.3,1.4,steel)
+            table.insert(o.arms,{arm,arm:GetPivot(),j})
+            prop('Console',cf*C(j*4,0,5));prop('PowerUnit',cf*C(j*5,0,-9))
+            prop('ToolChest',cf*C(-j*2,0,-14))
+        end
+        part(at(80,.02,300),24,.08,22,'715134')
+        sign(scenery,at(80,15,258),25,4,'03   /   RETROFIT')
+        sign(scenery,at(0,18,652),38,5,'04    CARGO    BLOCK   A')
+        sign(scenery,at(0,15,90),24,4,'02    FREIGHT     >>>')
+        for _,p in D.supplies do sign(scenery,at(p[1],9,p[2]+5),12,2.5,'+   SUPPLY','83F0DE') end
+        for i=1,6 do
+            local x=(i-3.5)*32;local cf=at(x,0,803)
+            local n=prop('EscapePod',cf)
+            box(n,'Proxy',cf*C(0,10,-8),20,20,4,amber)
+            for _,j in {-1,1} do
+                box(n,'Proxy',cf*C(j*10,10,0),3,20,16,iron)
+                part(cf*C(j*7,8,9),.42,15,.6,i==4 and 'F6FFFF' or amber,true)
+                part(cf*C(j*8,.12,15),1,.22,18,steel)
+            end
+            part(cf*C(0,.18,14),14,.4,11,iron)
+            sign(scenery,cf*C(0,19,11),10,3,'POD  0'..i)
+            if i~=4 then part(cf*C(0,8,7),15,16,1.5,steel) end
+        end
+        o.podDoor=part(at(16,24,792),15,16,.8,amber)
+        light(at(16,12,789),'D6F4FF',28,3)
+        light(at(0,11,679),'E4FBFF',37,4)
+        for j=1,6 do part(at(0,18,662+j*5),30,.4,1,'E7FFFF',true) end
+        for i=1,2 do
+            local n=prop('Clamp',C(0,-60,0));o.clamps[i]=n
+            box(n,'Proxy',C(0,-60,0),2,2,3,steel)
+            for _,j in {-1,1} do box(n,'Proxy',C(j*1.1,-60,-2.4)*A(0,j*.24,0),.64,1.4,3,amber) end
+        end
+    end
+    local ok,err=pcall(loader.fittings,o.root)
+    if not ok then warn('Ship proxy mode',err) end
+    for _,n in sockets:GetChildren() do
+        local p=n:FindFirstChild(n.Name)
+        if p and (n.Name=='EscapePod' or n.Name=='Freight') then
+            p.Size*=2;p.Position=n.Origin.Position+(p.Position-n.Origin.Position)*2
+        end
+        n.PrimaryPart=n.Origin
+    end
+    return o
+end
+function Deck.loot(root,p)
+    local m=group(root,'Supply');local cf=C(p.x,2.25,p.z)
+    local c=p.kind=='ammo' and 'FDD245' or p.kind=='repair' and '57FFB9' or '65DFFF'
+    box(m,'Case',cf,7,4.5,5,dark)
+    box(m,'Lid',cf*C(0,2,0),7.3,.63,5.3,steel)
+    for _,j in {-1,1} do box(m,'Band',cf*C(j*2,0,0),.52,4.8,5.25,c,true) end
+    sign(m,cf*C(0,0,2.6),3.4,1.75,p.kind=='salvo' and 'R04' or p.kind=='ammo' and 'AMMO' or '+',c)
+    return m
+end
+function Deck.soldier(root)
+    local m=group(root,'바르켄 보병')
+    local function p(x,y,z,w,h,d,tint,lit) return box(m,'Armor',C(x,y,z),w,h,d,tint,lit) end
+    m.PrimaryPart=p(0,0,0,.1,.1,.1,dark);m.PrimaryPart.Transparency=1
+    p(0,3,0,2.3,2,1.4,'6D2827');p(0,4.8,0,1.68,1.62,1.56,dark)
+    p(0,4.8,-.8,1.55,.31,.14,red,true)
+    for _,j in {-1,1} do
+        p(j*.64,1,0,1,2.1,1.1,dark);p(j*1.23,3,-.61,.7,.9,2.3,steel)
+    end
+    p(.83,3.5,-1.64,.7,.7,3.4,dark)
+    return m
+end
+return Deck

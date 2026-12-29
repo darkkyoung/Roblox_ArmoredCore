@@ -89,6 +89,11 @@
     "ReplicatedStorage": {
       "$className": "ReplicatedStorage",
       "DuelWire": { "$className": "RemoteEvent" },
+      "ShipMotor": { "$path": "build/ShipMotor.luau" },
+      "Distress": { "$path": "src/Distress.luau" },
+      "CargoDeck": { "$path": "src/CargoDeck.luau" },
+      "Prologue": { "$path": "src/Prologue.luau" },
+      "Boarding": { "$path": "src/Boarding.luau" },
       "DuelNet": { "$path": "src/DuelNet.luau" },
       "BalanceConfig": {
         "$path": "src/BalanceConfig.luau"
@@ -113,6 +118,9 @@
       },
       "Brawler": {
         "$path": "src/Brawler.luau",
+        "Clamp": { "$path": "build/Clamp.luau" },
+        "Freight": { "$path": "build/Freight.luau" },
+        "EscapePod": { "$path": "build/EscapePod.luau" },
         "Hull": {
           "$path": "build/Hull.luau"
         },

@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.7.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -103,6 +103,7 @@ for name in ['Hoist','Truss','ToolChest','PowerUnit','Console']:
     geometry(current[name.encode()])
     assets.append(name)
 assets+=extra
+assets+=['ShipMotor','Clamp','Freight','EscapePod']
 assets+=['Enamel' ,'Strip1','Strip2','Strip3','Strip4']
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
@@ -114,6 +115,12 @@ assert rs['DuelWire'].attrib['class']=='RemoteEvent' and rs['DuelNet'].attrib['c
 server=children(children(xml)['ServerScriptService'])
 assert server['DuelHub'].attrib['class']=='ModuleScript' and server['Solo'].attrib['class']=='Script'
 assert all(server[name].attrib["class"]=="ModuleScript" for name in ["MatchQueue","MatchService"])
+_,_,v07=inspect(Path("dist/Mechfight-v0.7.rbxl").read_bytes())
+for key in (b"Combat",b"BalanceConfig",b"Rig",b"Finish",b"Audio",b"DuelNet",b"DuelHub",b"MatchQueue",b"MatchService"):
+    assert current[key]==v07[key],key
+for key in (b"Clamp",b"Freight",b"EscapePod"):
+    geometry(current[key])
+print("PASS v0.7 combat, balance, pilot poses, sound, matchmaking and PvP unchanged; 3 chapter meshes")
 _,_,v06=inspect(Path("dist/Mechfight-v0.6.rbxl").read_bytes())
 for key in (b"Combat",b"BalanceConfig",b"Rig",b"Finish",b"Audio",b"DuelNet"):
     assert current[key]==v06[key],key

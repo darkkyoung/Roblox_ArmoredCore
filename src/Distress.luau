@@ -1,0 +1,255 @@
+-- One isolated simulation per local chapter. Layout rows advance toward -Z.
+local D={}
+local function z(s) return -400-s end
+D.z=z
+D.tiles={
+ {-1,0,1},{-1,0,1},{-1,0,1},
+ {0},{-1,0,1,2},{2},{2,3},{1,2,3},{1,2,3},
+ {0,1,2},{0},{-1,0},{0},
+ {-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},
+ {0},{0,1},{-2,-1,0,1,2},{-2,-1,0,1,2}
+}
+D.route={{0,80},{0,160},{80,160},{80,300},{80,360},{0,360},{0,490},{0,570},{0,725},{20,790}}
+D.checkpoints={{0,35},{80,300},{0,529},{0,649}}
+D.supplies={{-40,160,'repair'},{120,240,'repair'},{-40,440,'salvo'},{-76,567,'ammo'},{72,619,'repair'},{42,730,'ammo'}}
+D.cargo={{-40,540},{40,540},{-40,608},{40,608},{-38,28},{39,58},{-36,86},{43,8},{123,319},{44,291}}
+function D.layout()
+    local map,boxes={},{}
+    for i,row in D.tiles do
+        map[i]={}
+        for _,x in row do map[i][x]=true end
+    end
+    for i,row in D.tiles do
+        for _,x in row do
+            for _,off in {{1,0},{-1,0},{0,1},{0,-1}} do
+                local u,v=off[1],off[2]
+                if not (map[i+v] and map[i+v][x+u]) then
+                    table.insert(boxes,{x=40*x+20*u,z=z(40*(i-1)+20*v),w=u==0 and 20 or 1,h=v==0 and 20 or 1,wall=true})
+                end
+            end
+        end
+    end
+    table.insert(boxes,{x=40,z=z(340),w=20,h=1,wall=true})
+    for _,p in D.cargo do table.insert(boxes,{x=p[1],z=z(p[2]),w=7,h=8}) end
+    return boxes
+end
+local function near(a,x,s,r) return (a.x-x)^2+(a.z-z(s))^2<r*r end
+local function trace(boxes,x,y,u,v,pad)
+    local first,block=1,nil
+    for _,r in boxes do
+        if r.open then continue end
+        local dx,dy=r.x-x,r.z-y
+        local w,h=r.w+pad,r.h+pad
+        if math.abs(dx)>math.abs(u)+w or math.abs(dy)>math.abs(v)+h then continue end
+        local a,b=(dx-w)/(u==0 and 1e-9 or u),(dx+w)/(u==0 and 1e-9 or u)
+        local c,d=(dy-h)/(v==0 and 1e-9 or v),(dy+h)/(v==0 and 1e-9 or v)
+        local t=math.max(0,math.min(a,b),math.min(c,d))
+        if t<first and t<=math.min(1,math.max(a,b),math.max(c,d)) then first,block=t,r end
+    end
+    return first,block
+end
+function D.start(M,cp)
+    local g=M.new()
+    local a=g.a
+    local spawn=D.checkpoints[cp]
+    a.x,a.z=spawn[1],z(spawn[2])
+    local s={g=g,cp=cp,actors={},boxes=D.layout(),loot={},ammo=48,bonus=0,phase=({'cargo','armed','boss','exit'})[cp],
+        route=({1,5,8,9})[cp],elapsed=0,serial=1}
+    function M.trace(...)return trace(s.boxes,...)end
+    function M.clip(m)
+        local pad=m.infantry and 1.8 or 5.7
+        for _,r in s.boxes do
+            if r.open then continue end
+            local x,y=m.x-r.x,m.z-r.z
+            local w,h=r.w+pad,r.h+pad
+            if math.abs(x)<w and math.abs(y)<h then
+                if w-math.abs(x)<h-math.abs(y) then
+                    m.x=r.x+(x>=0 and w or -w);m.vx=0;m.kx=0
+                else m.z=r.z+(y>=0 and h or -h);m.vz=0;m.kz=0 end
+            end
+        end
+    end
+    local function gate(x,d,w,open)
+        local b={x=x,z=z(d),w=w,h=1,open=open}
+        table.insert(s.boxes,b)
+        return b
+    end
+    s.debris=gate(0,110,20,cp>1)
+    s.shop=gate(80,340,20,cp>1)
+    s.exit=gate(0,660,20,cp==4)
+    s.entry=gate(0,500,20,cp~=3)
+    for _,p in D.supplies do
+        if p[2]>spawn[2] then table.insert(s.loot,{x=p[1],z=z(p[2]),kind=p[3]}) end
+    end
+    function s:add(x,d,hp,name,kind)
+        local b=M.new(nil,nil,nil,2).b
+        self.serial+=1
+        b.id=self.serial;b.x=x;b.z=z(d);b.hp=hp;b.maxHp=hp;b.name=name;b.kind=kind
+        b.infantry=kind=='trooper'
+        b.profile=table.clone(b.profile)
+        b.profile.meleePct=kind=='boss' and 55 or 24
+        b.profile.rangedPct=b.infantry and 23 or 42
+        b.profile.rangedDelay=b.infantry and .47 or .24
+        b.profile.fireDuty=.36
+        if kind=='light' then b.frame=M.frames[1] end
+        table.insert(self.actors,b)
+        return b
+    end
+    function s:target()
+        local score,best=math.huge,nil
+        for _,b in self.actors do
+            if b.hp<=0 then continue end
+            local d,t=M.relative(a,b)
+            local w=d+math.abs(t)*24+(M.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)<1 and 300 or 0)
+            if w<score then score=w;best=b end
+        end
+        g.b=best or self.empty
+        return best
+    end
+    s.empty=M.new().b
+    s.empty.name='';s.empty.hp=0
+    function s:boss()
+        self.entry.open=false
+        self.phase='boss';self.lesson='fire';self.wait='fire'
+        self.chief=self:add(0,611,870,'12 / BREAKER','boss')
+        self:target()
+    end
+    if cp==1 then
+        s:add(13,159,65,'바르켄 보병','trooper')
+        s:add(65,164,65,'바르켄 보병','trooper')
+        s:add(81,221,155,'초계 메카','patrol')
+    elseif cp==2 then s:add(-2,410,160,'바르켄 정찰대','light')
+    elseif cp==3 then s:boss() end
+    function s:equip()
+        self.route=5;self.phase='armed';self.shop.open=true;self.cp=2
+        self:add(-2,410,160,'바르켄 정찰대','light')
+    end
+    local function reward(item)
+        if item.kind=='ammo' then s.ammo=math.min(96,s.ammo+42);s.notice='기관포 탄약 보급'
+        elseif item.kind=='repair' then a.hp=math.min(a.maxHp,a.hp+260);s.notice='장갑 수리'
+        else s.bonus=3;s.notice='일제 발사기  ·  3회' end
+        item.taken=true;s.untilTime=g.time+2
+    end
+    local function impactBox()
+        local dist=math.huge
+        local found
+        for _,p in s.loot do
+            if p.taken then continue end
+            local d,t=M.relative(a,p)
+            if d<dist and math.abs(t)<(a.slam and .96 or .8) and (a.slam and d<17 or a.shot and d<95 and math.abs(math.sin(t)*d)<4)
+                and M.trace(a.x,a.z,p.x-a.x,p.z-a.z,0)==1 then dist=d;found=p end
+        end
+        return found,dist
+    end
+    function s:tick(u)
+        if self.wait or self.cut or self.dead or self.done then return end
+        local h=M.dt
+        if g.stop>0 then g.stop-=h;return end
+        g.time+=h
+        local pos=-400-a.z
+        local b=self:target()
+        local cargo=self.phase=='cargo'
+        if cargo then u.fire=false end
+        if self.ammo<=0 and self.bonus==0 then u.fire=false end
+        if self.lesson=='approach' or self.lesson=='catch' then
+            u.fire=false;u.punch=false;u.dash=false;u.x=0;u.z=0
+            u.yaw=M.follow(a,self.chief,h)
+        end
+        if self.lesson=='counter' then u.guard=false end
+        local volley=self.bonus>0 and not self.lesson
+        a.rid=volley and 4 or 1;a.gun=M.guns[a.rid]
+        M.motor(g,a,u,h)
+        local active={}
+        for _,m in self.actors do
+            if m.hp<=0 then continue end
+            table.insert(active,m)
+            local d,ang=M.relative(m,a)
+            local cmd={}
+            local canSee=M.trace(m.x,m.z,a.x-m.x,a.z-m.z,0)==1
+            if self.lesson and m==self.chief then
+                cmd.yaw=M.follow(m,a,h)
+                cmd.z=d>12.8 and 1 or 0
+                cmd.punch=self.lesson=='approach' and d<13.4 and math.abs(ang)<.2
+            elseif m.infantry or m.kind=='patrol' or (m.kind=='light' and self.phase=='armed') then
+                if canSee and d<65 then
+                    cmd.yaw=M.follow(m,a,h)
+                    cmd.fire=d>12 and math.abs(ang)<.1
+                    cmd.punch=not m.infantry and d<=15
+                    cmd.z=not m.infantry and d>14 and 1 or 0
+                end
+            else
+                cmd=M.brain(g,m,a,h)
+                if #active>1 and g.time%3<1.4 then cmd.fire=false;cmd.punch=false;cmd.dash=false end
+            end
+            M.motor(g,m,cmd,h)
+            if not m.infantry then
+                M.split(a,m)
+                for _,j in active do if j~=m and not j.infantry then M.split(m,j) end end
+            end
+        end
+        if a.slam and not self.debris.open and math.abs(a.z-z(110))<=18 and math.cos(a.yaw)>.2 then
+            self.debris.open=true;self.broke=true
+        end
+        if a.shot or a.slam then
+            local target,short=nil,math.huge
+            for _,m in active do
+                local d,t=M.relative(a,m)
+                if d<short and math.abs(t)<(a.slam and .83 or 1.5) and (a.slam or math.abs(math.sin(t)*d)<4.1)
+                    and M.trace(a.x,a.z,m.x-a.x,m.z-a.z,0)==1 then short=d;target=m end
+            end
+            local box,len=impactBox()
+            if box and len<short then target=nil else box=nil end
+            local shot=a.shot
+            if shot then
+                if volley then self.bonus-=1 else self.ammo-=1 end
+            end
+            local dummy={x=a.x+math.sin(a.yaw)*300,z=a.z-math.cos(a.yaw)*300}
+            M.attack(g,a,target or dummy)
+            if box then reward(box) end
+            if shot and self.lesson=='fire' then self.lesson='approach' end
+            if not shot and self.lesson=='counter' then self.lesson='dash';self.next=g.time+.45 end
+        end
+        for _,m in active do M.attack(g,m,a) end
+        -- In-flight damage must use the launcher even after the last salvo.
+        if #g.salvos>0 then
+            local gun=a.gun;a.gun=M.guns[4];M.flight(g,h);a.gun=gun
+        end
+        for _,m in active do
+            if m.hp<=0 then
+                table.insert(g.events,{kind='ko',a=m});m.down=g.time
+                if m.kind=='boss' then
+                    table.insert(self.loot,{x=m.x,z=m.z,kind='ammo'})
+                    self.phase='resupply';self.lesson=nil;self.next=g.time+5
+                elseif m.kind=='patrol' then table.insert(self.loot,{x=m.x,z=m.z,kind='repair'})
+                elseif m.kind=='light' and self.phase=='armed' then table.insert(self.loot,{x=m.x,z=m.z,kind='ammo'}) end
+            end
+        end
+        if a.hp<=0 then self.dead=true;table.insert(g.events,{kind='ko',a=a});return end
+        if self.lesson=='approach' and self.chief.punch>.38 and self.chief.punch<.50 then
+            self.wait='guard';self.lesson='catch'
+        elseif self.lesson=='catch' and self.chief.punch<=.38 then self.lesson='counter';self.wait='switch'
+        elseif self.lesson=='dash' and g.time>=self.next then self.wait='dash';self.lesson=nil end
+        local p=D.route[self.route]
+        if p and near(a,p[1],p[2],19) then self.route+=1 end
+        if cargo then
+            if pos>=182 then self.route=4
+            elseif pos>=132 and a.x>20 then self.route=3
+            elseif pos>=102 then self.route=2 end
+        elseif self.phase=='armed' and pos>380 then self.route=pos>475 and 8 or 7 end
+        if cargo and near(a,80,300,16) then
+            self.cut='refit'
+        elseif self.phase=='armed' and pos>520 then
+            self.cp=3;self.cut='intro';a.rid=1;a.gun=M.guns[1];table.clear(g.salvos);self.ammo=math.max(36,self.ammo)
+        elseif self.phase=='resupply' and g.time>=self.next then
+            self.phase='wave';self:add(-21,637,255,'L03 / SWIFT','light')
+        elseif self.phase=='wave' and not self:target() then
+            self.phase='last';self:add(-19,635,295,'L03 / SWIFT','light');self:add(19,636,410,'D07 / RAIDER','heavy')
+        elseif self.phase=='last' and not self:target() then
+            self.cp=4;self.phase='exit';self.bonus=0;self.exit.open=true;self.route=9
+        elseif self.phase=='exit' and near(a,20,790,15) then self.cut='drop' end
+        self:target()
+    end
+    s:target()
+    return s
+end
+return D

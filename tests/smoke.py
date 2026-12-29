@@ -18,6 +18,7 @@ s+=Path('tests/mesh_stubs.luau').read_text()
 for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:name(o)!='BalanceConfig'):
  n=name(mod)
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
+Path('build/show.luau').write_text('local mode="mock"\n'+s+Path('tests/presentation.luau').read_text())
 s+=Path('src/Pilot.client.luau').read_text()
 s+="""
 assert(shadowMask and services.Lighting.AmbientOcclusionIntensity==1.15)
@@ -94,7 +95,9 @@ assert(dock.mode=='lobby' and ready and not root.Anchored)
 if mode=='mock' then
  deferred[2]()
  assert(dock.busy and table.remove(sent,1)[1]=='hello')
- mockWire.OnClientEvent.fn('restore',0,{studio=true})
+ mockWire.OnClientEvent.fn('restore',0,{studio=true,chapter=true})
+ assert(dock.busy and table.remove(sent,1)[1]=='readChapter')
+ mockWire.OnClientEvent.fn('progress',5)
  assert(not dock.busy and objects==61 and peak==1 and live==4)
 else
  dock.busy=false;dock:home()

@@ -17,8 +17,9 @@ local Net=require(RS:WaitForChild('DuelNet'))
 local Hub=require(script.Parent:WaitForChild('DuelHub'))
 local Run=game:GetService('RunService')
 local service
-local function send(p,...)
-    if p.Parent==Players then wire:FireClient(p,...) end
+local function send(p,kind,id,data,...)
+    if kind=='restore' then data.chapter=true end
+    if p.Parent==Players then wire:FireClient(p,kind,id,data,...) end
 end
 local hub=Hub.new(Combat,Net,function(p,kind,id,...)
     if service and kind=='back' then
@@ -66,12 +67,67 @@ if not Run:IsStudio() and game.PlaceId>0 then
         end)
     end
 end
+-- Only a checkpoint, never equipment, currency or PvP eligibility.
+local progress={}
+local store
+if not Run:IsStudio() and game.PlaceId>0 then
+    store=game:GetService('DataStoreService'):GetDataStore('MechfightChapter00_v1')
+end
+local function flush(p,entry)
+    if not store or entry.saving then return end
+    entry.saving=true
+    while entry.saved<entry.stage do
+        local value=entry.stage
+        local ok,err
+        for i=1,3 do
+            ok,err=pcall(function()
+                store:UpdateAsync(tostring(p.UserId),function(old)
+                    return math.max(tonumber(old) or 1,value)
+                end)
+            end)
+            if ok then break end
+            task.wait(i)
+        end
+        if not ok then warn('CH00 save',err);send(p,'saveFailed',0);break end
+        entry.saved=value
+    end
+    entry.saving=false
+end
+local function chapter(p,kind,n)
+    if kind=='readChapter' then
+        if progress[p] then return end
+        local entry={stage=1,saved=1}
+        progress[p]=entry
+        if store then
+            local ok,value=pcall(store.GetAsync,store,tostring(p.UserId))
+            if not ok then warn('CH00 load',value)
+            elseif type(value)=='number' then entry.stage=math.clamp(math.floor(value),1,5);entry.saved=entry.stage end
+        end
+        entry.ready=true;send(p,n==1 and 'resumeChapter' or 'progress',entry.stage)
+    else
+        local e=progress[p]
+        if not e or not e.ready or n~=e.stage+1 or n>5 then return end
+        e.stage=n;flush(p,e)
+    end
+end
+game:BindToClose(function()
+    for p,e in progress do task.spawn(flush,p,e) end
+    for _=1,200 do
+        local waiting=false
+        for _,e in progress do if e.saving then waiting=true end end
+        if not waiting then return end
+        task.wait(.1)
+    end
+end)
 wire.OnServerEvent:Connect(function(player,kind,id,data)
+    if kind=='readChapter' or kind=='writeChapter' then chapter(player,kind,id);return end
     if service then service:message(player,kind,id,data)
     elseif kind=='hello' then send(player,'restore',0,{studio=true})
     else hub:message(player,kind,id,data) end
 end)
 Players.PlayerRemoving:Connect(function(player)
+    local entry=progress[player]
+    if entry then flush(player,entry);progress[player]=nil end
     if service then service:remove(player) else hub:remove(player) end
 end)
 local elapsed=0

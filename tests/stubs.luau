@@ -1,5 +1,6 @@
 -- Interface doubles for Luau CLI. No rendering, physics or CFrame orientation math.
 local noop=function() end
+local UDim={new=noop}
 local list={}
 local mt={}
 local vec={}

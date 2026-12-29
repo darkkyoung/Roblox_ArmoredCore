@@ -344,6 +344,15 @@ def emit_parts(code,name_for):
         print(limb,len(coords),len(data.loop_triangles))
 
     return objects,total
+if '--ship' in sys.argv:
+    exec((root/'tools/ship_assets.py').read_text())
+    parts={};origins={};proxy={}
+    ship_fittings()
+    for n in ['EscapePod','Freight']:
+        for mesh in parts[n]:mesh.transform(Matrix.Scale(.5,4))
+    emit_parts('Ship',lambda n:n)
+    bpy.ops.wm.save_as_mainfile(filepath=str(build/'Chapter00.blend'),compress=True)
+    sys.exit(0)
 if '--dock' in sys.argv:
     exec((root/'tools/dock_assets.py').read_text())
     parts={};origins={};proxy={}

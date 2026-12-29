@@ -1,6 +1,10 @@
-# FILAMENT · MECHFIGHT v0.7
+# FILAMENT · MECHFIGHT v0.8
 
-[**Mechfight-v0.7.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.7.rbxl) · [글로벌 매칭과 핑 테스트](docs/v0.7.md)
+[**Mechfight-v0.8.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.rbxl) · [챕터 00 조난 신호 · 조작 및 테스트](docs/v0.8.md)
+
+**첫 실행** — Roblox Studio에서 내려받은 파일을 열고 F5를 누른다. 포지 연방 화물선에서 1세대 작업용 메카에 탑승해 바르켄 제국의 침입을 저지하고 행성으로 강하한다. 화물선은 플레이 중에 생성된다. 기존 모드를 먼저 확인하려면 챕터에서 P를 누른 뒤 Backspace로 격납고에 들어간다.
+
+[이전 v0.7 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.7.rbxl) · [글로벌 매칭과 핑 테스트](docs/v0.7.md)
 
 [이전 v0.6 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.6.rbxl) · [1대1 결투 테스트 안내](docs/v0.6.md)
 
@@ -22,11 +26,11 @@
 
 **서버 간 매칭**은 테스트용 경험에 이 파일을 게시하고 Roblox 앱에서 실행한다. 하나의 Place로 격납고와 전용 전투 서버를 운영한다.
 
-**로컬 PvP**는 Studio의 Server & Clients에서 클라이언트 2개로 시작한다. 두 창에서 각각 **저장 · 장착 → 격납고 → 1대1 결투**를 누른다. 전투 중 P는 메뉴를 열고 경기는 계속된다. 종료 후 두 명 모두 R을 누르면 재경기한다.
+**로컬 PvP**는 Studio의 Server & Clients에서 클라이언트 2개로 시작한다. 두 창에서 각각 챕터를 마치거나 **P → Backspace**로 나간 뒤 **1대1 결투**를 누른다. 전투 중 P는 메뉴를 열고 경기는 계속된다. 종료 후 두 명 모두 R을 누르면 재경기한다.
 
 **AI전**
 
-1. 다운로드한 RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 기체를 조립하는 동안 격납고를 걸어볼 수 있다.
+1. 다운로드한 RBXL을 Roblox Studio에서 열고 **Play (F5)** 를 누른다. 챕터를 마치거나 **P → Backspace**로 격납고에 들어간다.
 2. 왼쪽 기체 앞에서 **E**를 누르거나 하단 **정비소**를 클릭한다. 기체, 근접, 원거리, 도색을 선택한다. 프리셋 네 칸은 이번 플레이 동안 유지된다.
 3. 우측 상단 **상대 AI**의 화살표로 상대를 고른다. **저장 · 장착**으로 격납고에 돌아가거나 정비소에서 **Space**로 바로 출격한다. **AI 훈련**은 같은 전투에 피해량과 초당 피해량을 표시한다.
 4. **P**로 일시 정지하거나 경기가 끝나면 정비소 또는 격납고로 돌아갈 수 있다. 복귀 시 현재 라운드가 종료된다.
