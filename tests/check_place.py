@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.3.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.4.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)

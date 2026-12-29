@@ -1,4 +1,14 @@
-# FILAMENT · MECHFIGHT v0.8.3
+# FILAMENT · MECHFIGHT v0.8.4
+
+[**Mechfight-v0.8.4.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.4.rbxl) · [포지 4종 앞뒷면과 테스트 안내](docs/v0.8.4.md) · [Blender 원본과 PBR 맵](models/v0.8.4)
+
+포지 연방의 네 기체에서 튀어나온 대각선 장식을 제거했다. 새 가슴판에는 모루 문양을, 어깨에는 기체 번호를 도색했다. **정비소 → 도색 → 식별 마킹**에서 색을 바꿀 수 있다. 바르켄과 전투, 조작, 탑승 및 강하 연출은 그대로다.
+
+![D07 파운드리의 같은 각도 비교. 왼쪽은 v0.8.3, 오른쪽은 v0.8.4](docs/Compare084.jpg)
+
+왼쪽은 v0.8.3, 오른쪽은 v0.8.4다. 두 모델을 Blender에서 같은 조건으로 렌더했다. Studio에서 직접 확인하려면 RBXL을 열고 **F5**로 시작한다. 챕터 도중 **P → Backspace**로 격납고에 들어가 정비소에서 기체를 돌려 볼 수 있다.
+
+## v0.8.3 · 함선과 바르켄
 
 [**Mechfight-v0.8.3.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.3.rbxl) · [모델 상세와 테스트 안내](docs/v0.8.3.md) · [Blender 원본과 PBR 맵](models/v0.8.3)
 

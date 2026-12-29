@@ -1,7 +1,4 @@
 """Blender build extension. Coordinates and the enamel atlas are shared with brawler.py."""
-def warning(x,y,z,w=1.8):
-    box(black,(x,y,z),(w,.43,.074),.024)
-    for j in range(-1,2):box(amber,(x+j*w*.28,y,z-.043),(w*.142,.41,.032),0,(0,0,-29))
 def louvres(x,y,z,w,rows,sign=-1):
     box(rubber,(x,y,z),(w,.28*rows+.22,.17),.053)
     for i in range(rows):box(steel,(x,y+.28*(i-(rows-1)*.5),z+sign*.11),(w-.17,.112,.15),.022,(-12*sign,0,0))
@@ -30,8 +27,6 @@ def chassis(code):
         box(black,(0,-2.34,0),(3.77,1.1,1.91),.25)
         box(paint,(0,-2.38,-.95),(1.23,1.2,.63),.18,taper=1.6)
         box(paint,(0,.87,-1.32),(3.28,2.05,1.1),.28,taper=1.43)
-        warning(0,.38,-1.89,2.19)
-        slash(.64,1.19,-1.89,.2,.67)
         for a in [-1,1]:
             cyl(steel,(a*2.51,.52,0),1.63,2.46)
             rod(chrome,(a*1.24,-2.41,-.67),(a*1.91,.3,-.72),.32)
@@ -43,7 +38,6 @@ def chassis(code):
         copy_limb('Hull',(1.17,1,1.13))
         box(oxide,(0,.7,-2.16),(4.72,2.49,1.27),.32,taper=1.31)
         box(paint,(0,1.15,-2.53),(4.95,1.81,1.01),.25,taper=1.25)
-        slash(1.23,1.12,-3.05,.36,1.1)
         box(paint,(0,-.71,-2.01),(3.08,2.22,1.3),.22,taper=1.27)
         louvres(0,-.77,-2.68,2.36,4)
         for a in [-1,1]:
@@ -79,19 +73,16 @@ def chassis(code):
                 box(black,(a*.64,.42,0),(3.86,2.94,4.05),.38,taper=.79)
                 box(paint,(a*.72,.88,0),(4.09,3.18,4.21),.42,taper=.79,shift=-.51*a)
                 box(oxide,(a*2.48,.32,0),(.62,1.92,3.52),.18,(0,0,a*17))
-                warning(a*.84,-.03,-2.13,2.84)
                 for z in (-1.39,1.39):cyl(steel,(a*2.81,.19,z),.43,.17,0,8)
-                louvres(a*.89,.66,2.12,2.27,4,1)
-            else:louvres(0,.62,-1.5,1.73,4)
+                if a>0:louvres(a*.89,.66,2.12,2.27,4,1)
+            elif a<0:louvres(0,.62,-1.5,1.73,4)
         w=.62 if light else 1.29 if heavy else .79
         copy_limb('Thigh'+s,(w,1,w),[1,3] if light else [])
         if heavy:box(paint,(a*.47,-1.24,-1),(2.43,2.34,1.28),.29,taper=1.22)
-        copy_limb('Shin'+s,(w,1,w),[3,8,10,12,13,14,15] if light else [])
+        copy_limb('Shin'+s,(w,1,w),[3,6,8,10,11,12,13] if light else [])
         if heavy:
             box(paint,(0,-1.83,-1.81),(3.15,2.28,1.04),.27,taper=.89)
-            warning(0,-1.61,-2.35,2.22)
-        elif light:warning(0,-1.66,-.97,1.16)
-        else:louvres(0,-1.81,-1.21,1.38,4)
+        elif not light:louvres(0,-1.81,-1.21,1.38,4)
         copy_limb('Boot'+s,(.74 if light else 1.29 if heavy else .93,1,.82 if light else 1.13 if heavy else 1.06))
 def weapons(m,r):
     if m==1:
@@ -107,7 +98,6 @@ def weapons(m,r):
             for y in (-1.57,1.68):
                 box(steel,(0,y,-.43),(3.88,.68,2.88),.17)
                 box(black,(0,y*1.19,-.43),(3.69,.27,2.7),.06)
-            warning(0,.01,-1.65,2.77)
             for x in (-1.73,1.73):cyl(steel,(x,.14,-.43),1.38,.43)
         elif m==3:
             cyl(steel,(0,0,0),3.42,.47,0,20)
@@ -124,7 +114,6 @@ def weapons(m,r):
                 cyl(chrome,(x,0,-1.61),.41,1.48,2)
             box(steel,(0,0,-2.23),(3.21,2.12,.89),.18)
             box(black,(0,0,-2.63),(3.07,1.91,.38),.1)
-            warning(0,0,-2.84,2.61)
     if r==1:
         for n in ['Gun','Rotor']:copy_limb(n)
     else:

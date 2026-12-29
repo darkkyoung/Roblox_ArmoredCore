@@ -104,10 +104,12 @@ def forge(code):
             x=1.78*a*xk
             # The duct mouth and nested blades sit clear of the carrier skin.
             if not kiln:
-                box(rubber,(x,.97,z+.14),(.95,1.75,.12),.04)
+                vent=2.92 if heavy else z+.14
+                cx=2.54*a if heavy else x
+                box(rubber,(cx,.97 if not heavy else .58,vent),(.95,1.75,.12),.04)
                 for i in range(6):
-                    box(steel,(x,.3+.267*i,z+.248),(.855,.111,.215),0,(24,0,0))
-                for j in (-1,1):cyl(chrome,(x+j*.43,1.99,z+.115),.122,.106,2,6)
+                    box(steel,(cx,(.3 if not heavy else -.08)+.267*i,vent+.108),(.855,.111,.215),0,(24,0,0))
+                for j in (-1,1):cyl(chrome,(cx+j*.43,1.99 if not heavy else 1.51,vent+.052),.122,.106,2,6)
             rim(steel,(x,-1.34,1.64*(1.13 if heavy else 1)),.618,.459,.52,1,18)
             rim(black,(x,-1.6,1.64*(1.13 if heavy else 1)),.589,.394,.125,1,16)
             hose(rubber,(x,-.66,z-.27),(x+a*.55,-1.44,z+.73),(a*.88,-2.18,z+.43),(a*.71,-2.29,1.02),.11)
@@ -116,9 +118,6 @@ def forge(code):
             rod(steel,(a*1.11,.54,z),(a*1.11,1.77,z+.14),.12,8)
             if heavy:
                 rim(chrome,(a*2.61,2.8,2),.515,.4,.12,1,14)
-            if kiln:
-                box(oxide,(a*1.88,4.31,3.45),(1.5,.31,.17),.04)
-                for i in range(3):box(ivory,(a*1.95+i*.28-.28,4.31,3.56),(.12,.26,.05),0,(0,0,22))
         rim(steel,(0,-1.91,0),1.66,1.45,.22,1,20)
     if code=='D07':
         for a in [-1,1]:
@@ -126,12 +125,9 @@ def forge(code):
                 cyl(black,(a*1.22,h,-2.19),.186,.117,2,8)
                 cyl(chrome,(a*1.22,h,-2.26),.102,.076,2,6)
             stamp(steel,[(a*x,y) for x,y in [(1.66,.09),(2.28,-.13),(2.71,.43),(2.49,1.98),(1.99,2.19),(1.84,1.6)]],-1.52,-1.96)
-            for h in [.46,.78,1.1,1.42]:box(black,(a*2.2,h,-1.973),(.44,.135,.055),0,(0,0,-a*12))
             box(steel,(a*.71,2.209,.11),(1.23,.23,2.58),.063)
             for z in (-.8,-.36,.08,.52,.96):box(rubber,(a*.85,2.331,z),(.631,.052,.16),.015)
             for y in [.776,1.59]:cyl(steel,(a*.991,y,2.396),.117,.095,2,6)
-        box(black,(-.78,.85,-2.224),(.541,.52,.113),.053)
-        for j in (-1,0,1):box(chrome,(-.78,.845+j*.123,-2.283),(.364,.06,.047),0)
     select('Head')
     for a in (-1,1):
         cyl(chrome,(a*1.19,.12,.04),.398,.1,0,8)
@@ -167,18 +163,6 @@ def forge(code):
             left=x+j*(1.46 if heavy else .86 if kiln else .68 if light else 1.05)
             rod(black,(left,.38,z-.13),(left,.91 if not heavy else 1.8,z-.45),.15,6)
             cyl(chrome,(left,.37,z-.012),.167,.11,2,6)
-        if not light:
-            pts=[(-1.13,.27),(.71,.27),(1.01,.7),(.81,1.46),(-.73,1.46),(-1.07,1.1)]
-            stamp(oxide,[(a*(x*w+(.55 if heavy else 0)),y*(1.3 if heavy else 1)) for x,y in pts],-z+.06,-z-.16)
-            for j in range(3):
-                box(ivory,(a*(.05+j*.29+(.53 if heavy else 0)),.77,-z-.175),(.139,.58,.04),0,(0,0,-24*a))
-        if code=='D07':
-            for j in [-1,1]:
-                x=.921*j
-                rod(steel,(x,.169,1.637),(x*.842,.959,1.683),.061,5)
-                box(black,(x*.857,1.029,1.64),(.181,.216,.109),.031)
-                cyl(chrome,(x*.857,1.029,1.7),.091,.066,2,6)
-            stamp(steel,[(a*x,y) for x,y in [(-.64,-.35),(.92,-.35),(1.14,-.13),(.92,.01),(-.64,.01)]],1.59,1.709)
         select('Thigh'+side)
         for j in (-1,1):
             rod(chrome,(j*.43*w,-.52,1.08*w),(j*.43*w,-2.4,.84*w),.25*w,8)
@@ -228,7 +212,6 @@ def weapon_finish(mid,rid):
     else:
         for a in (-1,1):
             cyl(black,(a*.99,0,-1.61),.583,.29,2,10)
-            for j in (-1,0,1):box(chrome,(a*(.387+.331*j+.376),.04,-2.721),(.16,1.42,.113),.036)
             rod(steel,(a*.86,.88,1.69),(a*1.03,.94,-1.57),.2,8)
     select('Gun')
     for a in (-1,1):

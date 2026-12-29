@@ -37,7 +37,7 @@ else
  if mode=='import' then
   assert(objects==0 and #images==0)
  else
-  assert(peak==1 and objects==14 and triangles==19548 and baked+locked==14)
+  assert(peak==1 and objects==14 and triangles==24488 and baked+locked==14)
   assert(locked==(mode=='fixed' and 14 or 0))
   assert(live==(colorOnly and 1 or (normals and 4 or 3)))
   local compact=mode=='budget' or mode=='low' or mode=='color'
@@ -161,6 +161,22 @@ if mode=='mock' then
     if buffer.readu32(colorMap,j)~=buffer.readu32(images[1].data,j) then changed+=1 end
  end
  assert(changed>50000 and changed<300000)
+ -- Trim 5 is 80D4D6. Every new Forge stencil must use this accent at 84%.
+ -- The amber warning inside the neighbouring lock island must stay amber.
+ for slot=0,5 do
+    local u=544+112*(slot%2)
+    local v=262+84*math.floor(slot/2)
+    local colored=0
+    for y=v,v+75 do
+        for x=u,u+103 do
+            local i=4*(1024*y+x)
+            if buffer.readu8(colorMap,i)==108 and buffer.readu8(colorMap,i+1)==178
+                and buffer.readu8(colorMap,i+2)==180 then colored+=1 end
+        end
+    end
+    assert((slot==1 and colored==0) or (slot~=1 and colored>700),slot)
+ end
+ print('PASS garage accent on anvil and all four ID masks, safety marking isolated')
  click('Tab5');click('Store2');click('Save');playFrames(2)
  assert(dock.mode=='lobby' and not root.Anchored and dock.saved[4]==3)
  click('Open');click('Tab4');click('Paint16');click('Cancel');playFrames(2)

@@ -61,17 +61,7 @@ for m,col in enumerate(colors):
     channels.extend([(195,38,117),(149,191,115),(109,224,109),(219,18,128),
                      (113,76,129),(156,55,122),(163,7,134),(174,96,119)])
 exec((root/'tools/enamel083.py').read_text())
-# Factory stencil on the large rear face only. Broken paint follows the underlying tile.
-plate=tiles[paint].copy()
-def bar(x0,x1,y0,y1):return (x>=x0)&(x<x1)&(y>=y0)&(y<y1)
-zero=bar(69,123,57,146)&~bar(84,108,72,131)&~bar(94,98,50,151)
-seven=bar(134,190,57,73)|((y>=73)&(y<146)&(abs(x-(181-.45*(y-73)))<8))
-mask=(zero|seven)&(noise(57,47)>-1.52)
-plate[mask]=30
-plate[bar(28,230,170,175)&(noise(65,48)>-1.22)]=31
-plate[:,:17]=amber*32+13
-plate[:,17:26]=amber*32+14
-tiles[amber]=plate
+exec((root/'tools/forge_marks.py').read_text())
 idx=np.vstack([np.hstack(tiles[i:i+4]) for i in (0,4)])
 palette=np.array(palette,dtype='uint8')
 channels=np.array(channels,dtype='uint8')
@@ -138,8 +128,6 @@ def rod(m,a,b,d,n=10):
     add(mesh,m,(a+b)/2,V((1,0,0)).rotation_difference(b-a).to_matrix(),(L,d,d),True)
 def cyl(m,c,d,l,axis=0,n=12):
     q=V((0,0,0));q[axis]=l/2;rod(m,V(c)-q,V(c)+q,d,n)
-def slash(x,y,z,w,h,angle=-29):
-    for i in (-1,1):box(ivory,(x+i*w*.8,y,z),(w,h,.034),0,(0,0,angle))
 group('Hull',(0,8.7,0))
 # Load spine and abdominal armour
 cyl(black,(0,-1.6,0),2.95,1.35,1)
@@ -155,7 +143,6 @@ box(black,(0,.73,0),(4.38,2.59,3.05),.46,taper=1.34)
 box(steel,(0,1.54,0),(5.35,1.42,2.98),.3,taper=.83)
 box(oxide,(0,.55,-1.49),(3.62,1.95,1.01),.25,taper=1.29)
 box(paint,(0,.76,-1.72),(3.2,2.13,.95),.27,taper=1.33)
-slash(.63,.85,-2.21,.32,1.07)
 for a in (-1,1):
     for y in (.14,1.47):cyl(steel,(1.36*a,y,-2.204),.112,.048,2,6)
 box(black,(0,-.24,-2.06),(2.08,.36,.32),.08)
@@ -173,13 +160,13 @@ for a in (-1,1):
     rod(chrome,(a*2.16,-.58,1.38),(a*1.23,-2.35,.74),.25)
 box(steel,(0,.45,1.71),(2.69,3.22,.88),.28)
 box(paint,(0,1.16,2.13),(2.56,1.48,.45),.14)
-slash(0,1.19,2.366,.24,.87,29)
+# The emergency proxy only needs a machined housing and centre cap.
+fan_at=len(parts['Hull'])
 cyl(black,(0,-.35,2.21),1.69,.48,2,16)
-cyl(rubber,(0,-.35,2.48),1.42,.1,2,16)
-for i in range(8):
-    t=pi*i/4
-    box(steel,(.43*sin(t),-.35+.43*cos(t),2.55),(.16,.53,.08),0,(0,0,-45*i-23))
+cyl(steel,(0,-.35,2.48),1.42,.1,2,16)
+cyl(rubber,(0,-.35,2.54),1.18,.08,2,16)
 cyl(oxide,(0,-.35,2.57),.52,.16,2)
+fan_end=len(parts['Hull'])
 group('Head',(0,11.5,-.22))
 cyl(steel,(0,-.56,0),1.4,.96,1)
 box(black,(0,.15,0),(1.96,1.55,1.88),.22)
@@ -209,7 +196,6 @@ for s,a in [('L',-1),('R',1)]:
         for x in (-.82,.66):cyl(black,(x*a,.6,z),.135,.062,2,6)
     for z in [-1.66,1.66]:
         box(black,(.04*a,.075,z),(1.77,.16,.075),.02)
-        for i in (-1,0,1):box(ivory,(a*.51+.25*i,.08,z*1.02),(.12,.165,.022),0,(0,0,-26))
     group('Thigh'+s,(a*1.87,6.24,0))
     box(black,(0,-1.54,0),(1.63,3.16,1.67),.22,taper=1.11)
     box(steel,(0,-1.81,0),(1.92,.49,1.93),.11)
@@ -224,7 +210,6 @@ for s,a in [('L',-1),('R',1)]:
     box(steel,(0,0,-.91),(1.5,1.41,.67),.23,taper=1.19)
     box(black,(0,-1.72,0),(1.91,2.84,2.01),.25)
     box(paint,(0,-1.74,-.79),(2.41,2.39,1.36),.26,taper=.74)
-    slash(.18*a,-1.76,-1.485,.217,.87)
     for j in (-1,1):
         box(paint,(a*.99*j,-1.85,.12),(.54,2.29,1.89),.16,(0,0,9*a*j))
         rod(chrome,(j*.64,-.2,.89),(j*.64,-3.18,1.07),.24)
@@ -291,16 +276,18 @@ def emit_parts(code,name_for):
                     a=[p[j] for p in points]
                     return [(k-min(a))/max(.01,max(a)-min(a)) for k in a]
                 centre=f.calc_center_median()
-                stencil=(code=="D07" and limb in ('ArmL','ArmR') and m==paint and f.normal.z>.99 and f.calc_area()>1.6)
                 bevel=f.calc_area()<.35 or abs(f.normal[axis])<.87
                 for x,y in zip(norm(u),norm(v)):
                     # Keep broad abrasions off chamfers. Joint skins use the deep edges of the tile.
                     tx,ty=.031+.938*x,.031+.938*(1-y)
                     slot=m
                     if m==amber:tx=.073+x*.014 if code.startswith("VK") and (code!="VKShip" or limb=="Marine") else .017+x*.03
-                    elif stencil:
+                    elif m in badges:
+                        # +Z is the rear of the mech. Keep stencils legible from both cameras.
                         slot=amber
-                        tx=.124+.84*x
+                        x0,y0,bw,bh=badges[m]
+                        tx=(x0+4+(x if f.normal.z>0 else 1-x)*(bw-8))/256
+                        ty=(y0+3+(1-y)*(bh-6))/256
                     elif f.calc_area()<.30 or abs(f.normal[axis])<.74:
                         # Small fittings use a crop instead of a miniature repeat of the whole tile.
                         tx=.245+.24*x+.115*(abs(centre.x)%2)
@@ -351,6 +338,7 @@ def emit_parts(code,name_for):
 
     return objects,total
 exec((root/'tools/metalwork.py').read_text())
+exec((root/'tools/forge_armor.py').read_text())
 exec((root/'tools/varken.py').read_text())
 bpy.context.preferences.filepaths.save_version=0
 if '--ship' in sys.argv:
@@ -385,11 +373,10 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
     # the new surface relief adds many features to the welded Blender meshes.
     fallback={n:list(p) for n,p in proxy.items()}
     if code!='L03':
-        # Retire both fan discs, eight rectangular bars and the legacy hub.
-        fan=len(baseParts['Hull'])-11
-        for mesh in parts['Hull'][fan:fan+11]:mesh.free()
-        del parts['Hull'][fan:fan+11]
+        for mesh in parts['Hull'][fan_at:fan_end]:mesh.free()
+        del parts['Hull'][fan_at:fan_end]
     forge(code);weapon_finish(mid,rid)
+    tool_armor(code,mid)
     proxy=fallback
     objects,total=emit_parts(code,prefix)
     print(code,total)
@@ -421,11 +408,11 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
             module('Shell_'+prefix(n),'{'+','.join(rows)+'}')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.8.3.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.8.4.blend'),compress=True)
 imperial_library()
 # Render from the saved libraries so exporting the new build can never
 # overwrite previews for an archived game version.
 if '--no-render' not in sys.argv:
-    for file in ['Mechfight-v0.8.3.blend','Varken083.blend']:
+    for file in ['Mechfight-v0.8.4.blend']:
         bpy.ops.wm.open_mainfile(filepath=str(build/file))
-        exec((root/'tools/preview083.py').read_text(),{})
+        exec((root/'tools/preview084.py').read_text(),{})
