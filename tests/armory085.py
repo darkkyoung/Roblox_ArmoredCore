@@ -6,14 +6,19 @@ from base64 import b64decode
 from itertools import product
 
 exec(Path('tests/check_place.py').read_text().split('sources,instances,current=inspect')[0])
-src,_,current=inspect(place)
+src,_,current=inspect(Path('dist/Mechfight-v0.8.5.rbxl').read_bytes())
+latest,_,shipped=inspect(place)
 previous,_,old=inspect(Path('dist/Mechfight-v0.8.4.rbxl').read_bytes())
 assert old.keys()==current.keys()
+for key in (b'CargoDeck',b'Prologue'):
+    assert current[key]==old[key]
 for f in Path('src').glob('*.luau'):
     data=f.read_bytes()
-    assert data in src,f
+    assert data in latest,f
+    body=current[f.stem.encode()] if f.stem in ('CargoDeck','Prologue') else data.replace(b'0.8.6',b'0.8.5')
+    assert body in src,f
     if f.stem not in ('Brawler','Panel'):
-        assert data.replace(b'0.8.5',b'0.8.4') in previous,f
+        assert body.replace(b'0.8.5',b'0.8.4') in previous,f
 print('PASS unchanged gameplay, balance, animation, first person pose, input and multiplayer sources')
 def raw(model,name):
     return b64decode(json.loads(model[name.encode()][7:]))
@@ -49,6 +54,9 @@ def counts(model):
         blocks=[raw(model,n) for n in keys(f)]
         d[f]=np.sum([[*unpack_from('<HH',u),len(u)] for u in blocks],axis=0)
     return d
+for f in frames+melee+ranged:
+    for k in keys(f):assert shipped[k.encode()]==current[k.encode()]
+for k in (b'Enamel',b'Strip1',b'Strip2',b'Strip3',b'Strip4'):assert shipped[k]==current[k]
 before,after=map(counts,[old,current])
 for f in frames+melee+ranged:
     print(f,'vertices / triangles / packed bytes',before[f],after[f])

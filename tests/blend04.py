@@ -4,17 +4,20 @@ from pathlib import Path
 scene=bpy.context.scene
 name=Path(bpy.data.filepath).stem
 ship=name=='Chapter00'
+damage=name=='Damage086'
 enemy=name=='Varken083'
-cols=[scene.collection] if ship else scene.collection.children
-assert len(cols)==(1 if ship else 3 if enemy else 4)
-assert len(scene.objects)==(16 if ship else 42 if enemy else 56)
+cols=[scene.collection] if ship or damage else scene.collection.children
+assert len(cols)==(1 if ship or damage else 3 if enemy else 4)
+assert len(scene.objects)==(11 if damage else 16 if ship else 42 if enemy else 56)
 for col in cols:
-    assert len(col.objects)==(16 if ship else 14)
+    assert len(col.objects)==(11 if damage else 16 if ship else 14)
     total=0
     for ob in col.objects:
         assert ob.type=='MESH'
         key=ob.name.removeprefix('D07_')
-        if ship:
+        if damage:
+            assert all(abs(a-4)<1e-6 for a in ob.scale)
+        elif ship:
             if key=='Greave_R':key='Greave'
             if key in ('Pallet','EscapePod','Freight'):assert abs(ob.scale.x-2)<.0001
         elif enemy:

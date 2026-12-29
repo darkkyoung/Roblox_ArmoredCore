@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.5';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.6';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end

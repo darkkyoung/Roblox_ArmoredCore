@@ -1,4 +1,14 @@
-# FILAMENT · MECHFIGHT v0.8.5
+# FILAMENT · MECHFIGHT v0.8.6
+
+[**Mechfight-v0.8.6.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.6.rbxl) · [전후 비교와 최적화 결과](docs/v0.8.6.md) · [Blender 장면과 부품](models/v0.8.6) · [지난 버전](dist)
+
+**챕터 0 · 조난 신호**에서 피격된 화물선을 탈출한다. 무너진 인양 장치 아래에 포지 기체가 쓰러져 있고, 찢어진 격벽과 탄흔이 화물칸까지 이어진다. Roblox Studio에서 **F5**로 시작한다. 로비에서는 **싱글 / 00 조난 신호**를 선택한다.
+
+[![게임 배치와 모델을 재구성한 Blender 격납고 렌더](docs/Hangar086.jpg)](docs/v0.8.6.md)
+
+배경 파트 3,637개를 2,460개로 줄이고 가까운 구역에 조명과 연기 효과를 집중했다. 전투 수치와 조작, 무장, 탑승 및 강하 시네마틱은 유지했다. [비교 조건과 측정 범위](docs/v0.8.6.md)는 릴리스 노트에서 확인할 수 있다.
+
+## v0.8.5 · 1인칭 무장 8종
 
 [**Mechfight-v0.8.5.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.5.rbxl) · [8종 무기와 1인칭 비교](docs/v0.8.5.md) · [Blender 원본과 PBR 맵](models/v0.8.5) · [지난 버전](dist)
 

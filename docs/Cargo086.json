@@ -1,0 +1,19 @@
+{
+  "085": {
+    "parts": 3637,
+    "lights": 109,
+    "mesh_triangles": 221856,
+    "emitters": 8,
+    "mesh_parts": 166
+  },
+  "086": {
+    "parts": 2460,
+    "lights": 113,
+    "mesh_triangles": 190350,
+    "emitters": 5,
+    "mesh_parts": 215,
+    "controlled_lights": 103,
+    "peak_controlled": 44,
+    "peak_rate": 33
+  }
+}

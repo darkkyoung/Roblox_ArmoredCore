@@ -270,7 +270,7 @@ def emit_parts(code,name_for):
     objects=[]
     total=0
     for limb,meshes in parts.items():
-        if code in FLEET:trim_rigid(meshes)
+        if code in FLEET or code=='Damage':trim_rigid(meshes)
         coords=[];faces=[];uv=[]
         for mesh in meshes:
             mesh.verts.index_update();mesh.normal_update()
@@ -358,6 +358,17 @@ exec((root/'tools/forge_armor.py').read_text())
 exec((root/'tools/armory.py').read_text())
 exec((root/'tools/varken.py').read_text())
 bpy.context.preferences.filepaths.save_version=0
+if '--damage' in sys.argv:
+    exec((root/'tools/hull086.py').read_text())
+    parts={};origins={};proxy={};forge_budget=True
+    damage_kit()
+    # All hull models use quarter scale for int16 transport. Bake prior
+    # to quantization so the world-space grid remains 1/1024 of a stud.
+    for pieces in parts.values():
+        for piece in pieces:piece.transform(Matrix.Scale(.25,4))
+    emit_parts('Damage',lambda n:n)
+    save_wreckage()
+    sys.exit(0)
 if '--ship' in sys.argv:
     exec((root/'tools/ship_assets.py').read_text())
     parts={};origins={};proxy={}

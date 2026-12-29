@@ -18,7 +18,7 @@ local function assertVarken(rank)
 end
 for n=1,3 do assertVarken(n) end
 assert(active==0 and peak==1 and live==5)
-local keys={'Marine','Greave','Manifold','Fracture','Kit','ServoArm','ServoBase','Shrapnel','Pallet','EscapePod','Freight','Clamp'}
+local keys={'Marine','Greave','Manifold','Fracture','Kit','ServoArm','ServoBase','Shrapnel','Pallet','EscapePod','Freight','Clamp','Bulkhead','Breach','Loom','Dam','Carcass','Husk','Strafe','Peel','CraneFall','Shear','Seal'}
 Brawler.preload(keys)
 local after=objects
 for n=1,3 do assertVarken(n) end
@@ -34,7 +34,7 @@ for _,k in keys do
     assert(#parent.raw==8)
 end
 assert(after==objects and live==5 and active==0 and peak==1)
-print('PASS 3 Varken variants, shared tint, 96 warm prop clones, zero extra geometry allocations')
+print('PASS 3 Varken variants, shared tint, 184 warm prop clones, zero extra geometry allocations')
 local function element(key)
     for _,v in created do if v.Name==key then return v end end
     error(key)

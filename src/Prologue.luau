@@ -579,7 +579,8 @@ function P.start(h,cp)
         if s.broke then s.broke=nil;h.play('crash',.7,.85);h.sparks(pos(0,5,110),32,h.orange,30) end
         if tick%.35<dt then
             for i,l in deck.lamps do l.Brightness=math.sin(tick*3+i)>.6 and .18 or .98 end
-            for _,v in deck.leaks do if (v-V(a.x,0,a.z)).Magnitude<70 then h.sparks(v,3,h.orange,12) end end
+            local focus=stage=='foot' and foot or V(a.x,8,a.z)
+            Deck.damage(deck,focus,tick,h,stage=='drop')
         end
         if s.dead then ko+=dt;if ko>=2 then self.restart=s.cp end end
         if stage~='drop' then draw(dt) else deck.headlight.Enabled=false end

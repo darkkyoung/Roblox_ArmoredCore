@@ -322,7 +322,7 @@ function Panel.new(player)
         weapon.Position=UDim2.fromOffset(0,top+5+4*switched)
         rounds.TextColor3=(g.ship and g.rounds and (tonumber(g.rounds:match('^(%d+) /')) or 96)<13) and orange or ice
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.5    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.6    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end

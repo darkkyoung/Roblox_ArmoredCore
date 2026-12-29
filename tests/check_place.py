@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.5.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.6.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -110,6 +110,8 @@ newkeys+=['Marine','Greave','Manifold','Fracture','Pallet','Shrapnel','ServoArm'
 assert len(set(current[k.encode()] for k in newkeys))>=25
 for k in newkeys: geometry(current[k.encode()])
 assets+=newkeys
+for k in "Bulkhead Breach Loom Dam Strafe Peel Carcass Husk CraneFall Shear Seal".split():
+    geometry(current[k.encode()]);assets.append(k)
 for name in ['Hoist','Truss','ToolChest','PowerUnit','Console']:
     geometry(current[name.encode()])
     assets.append(name)
