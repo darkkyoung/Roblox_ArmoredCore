@@ -67,6 +67,17 @@ function Panel.new(player)
         table.insert(guardMarks,strip)
     end
     local severity,impactTint=0,red
+    local bearing=dock('Bearing',.5,.5,.5,.5,2,2,false)
+    local sector=box(bearing,'Hit direction',-24,-103,48,5,red,1,9)
+    for _,side in {0,1} do
+        local cheek=box(cab,'Cheek',0,0,1,1,back,.22,2,side==0 and 32 or -32)
+        cheek.AnchorPoint=Vector2.new(.5,.5)
+        cheek.Size=UDim2.fromScale(.11,.016)
+        cheek.Position=UDim2.fromScale(.033+side*.934,.958)
+        local seam=box(cab,'Canopy',0,0,1,1,steel,.34,2,side==0 and -28 or 28)
+        seam.AnchorPoint=Vector2.new(.5,.5);seam.Size=UDim2.fromScale(.13,.009)
+        seam.Position=UDim2.fromScale(.04+side*.92,.034)
+    end
 	local function meter(parent,name,y,w,tint)
 		local b=box(parent,name,16,y,w,10,steel,.36,6)
 		local fill=box(b,'Level',0,0,w,10,tint,0,7)
@@ -148,6 +159,7 @@ function Panel.new(player)
     home.Activated:Connect(function()self.refit(false)end)
 	function self:feedback(e)
 		if e.b and e.b.id==1 then
+            bearing.Rotation=math.deg(math.atan2(e.a.x-e.b.x,e.b.z-e.a.z)-e.b.yaw)
             impactTint=e.kind=='parry' and ink or e.kind=='block' and ice or red
             severity=math.max(severity,e.kind=='hit' and math.clamp((e.v or 0)/90,.52,1) or .82)
             damage=e.kind=='parry' and 'PARRY' or e.kind=='block' and 'BLOCK' or ''
@@ -170,6 +182,8 @@ function Panel.new(player)
             stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
         end
 		cab.Visible=first
+        bearing.Visible=first and severity>.05
+        sector.BackgroundColor3=impactTint;sector.BackgroundTransparency=1-severity
         severity=math.max(0,severity-3.35*dt)
         visor.BackgroundColor3=impactTint;visor.BackgroundTransparency=1-.16*severity
         local critical=a.hp>0 and a.hp<=a.maxHp*.25
@@ -213,12 +227,12 @@ function Panel.new(player)
         rounds.Text=g.rounds or ''
         weapon.Position=UDim2.fromOffset(0,(g.rounds and 0 or 25)+5*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.1    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.2    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
-		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and '강타 경고  •  우클릭 가드' or (a.guard and '방어 중' or '')))
+		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and (g.ship and '강타 경고' or '강타 경고  •  우클릭 가드') or (a.guard and '방어 중' or '')))
 		if critical and alert.Text=='' then alert.Text='장갑 위험' end
         identity.Text=a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)

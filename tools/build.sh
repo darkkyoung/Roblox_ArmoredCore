@@ -2,6 +2,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 mkdir -p dist build
+export PATH="$PWD/bin:$PATH"
 blender -b -t 7 --python-exit-code 1 -P tools/brawler.py -- --no-render
 blender -b models/Mechfight-v0.4.blend --python-exit-code 1 -P tests/blend04.py
 python3 tools/foundry.py
@@ -10,6 +11,7 @@ blender -b models/FoundryDock.blend --python-exit-code 1 -P tests/dock05.py
 python3 tools/dock.py
 python3 tools/studio_model.py
 blender -b -t 6 --python-exit-code 1 -P tools/brawler.py -- --ship
+blender -b --factory-startup --python-exit-code 1 -P tools/direct.py
 python3 tools/chapter.py
 luau tests/chapter.luau
 for f in src/*.luau tests/*.luau build/Enamel.luau build/Strip*.luau; do luau-compile "$f" >/dev/null; done
@@ -19,7 +21,7 @@ luau tests/balance.luau
 luau tests/duel06.luau
 python3 tests/global07.py
 luau build/global07.luau
-rojo build -o dist/Mechfight-v0.8.1.rbxl
+rojo build -o dist/Mechfight-v0.8.2.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
 luau tests/aim081.luau

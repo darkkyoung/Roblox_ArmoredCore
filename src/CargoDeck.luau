@@ -64,7 +64,17 @@ function Deck.build(D,s,loader,template,small)
             for _,j in {-1,1} do part(cf*C(0,24,j*1.8),9,.28,.9,tint,true) end
             part(cf*C(0,24.6,0),11,.72,6,dark)
             part(cf*C(0,28,0),.5,7,.5,iron)
-        else light(cf*C(-10,16,0),red,30,1.4,true) end
+        else
+            local relay=part(cf*C(-10,16,0),1.7,.55,.54,'FF5930',true)
+            table.insert(o.lamps,lamp(relay,'FF6033',27,1.05))
+            light(cf*C(6,19,0),'B7D7EE',42,1.45)
+            for _,j in {-1,1} do
+                for k=-1,1 do
+                    part(cf*C(j*12.8,.045,k*12),.16,.055,5,'7AC0D2',true)
+                end
+                part(cf*C(6,19.5,j*.95),7.5,.32,.28,steel)
+            end
+        end
     end
     if small then bay(0,40) else
         for i,row in D.tiles do
@@ -97,7 +107,16 @@ function Deck.build(D,s,loader,template,small)
         part(cf*C(0,22,-9),21,1,18,dark)
         light(cf*C(0,16,-8),red,20,1.5)
     end
-    o.blast=shutter(at(0,0,619),33,19)
+    -- Aft EVAC hatch doubles as Breaker's entrance. No freestanding gate.
+    o.signal=lamp(part(at(0,20.5,659),8,.54,1.4,red,true),red,34,.15)
+    o.head=part(C(0,-100,0),.17,.17,.17,'D8EBFF')
+    o.head.Transparency=1
+    local beamLamp=Instance.new('SpotLight')
+    beamLamp.Angle=75;beamLamp.Range=52;beamLamp.Brightness=2.15
+    beamLamp.Color=color('DBE9FF');beamLamp.Face=Enum.NormalId.Front;beamLamp.Parent=o.head
+    o.headlight=beamLamp
+    o.flash=lamp(part(at(-13,12,13),.2,.2,.2,'FFAA56',true),'FFB06A',43,0)
+    o.carrier=prop('Freighter',C(0,-120,0))
     for i,spot in D.lifts do
         local cf=at(spot[1],0,spot[2])
         part(cf*C(0,-18,0),17,.3,17,dark)
@@ -157,6 +176,31 @@ function Deck.build(D,s,loader,template,small)
     end
     if not small then
         beam(0,585);beam(80,308)
+        -- Edge damage and high suspended freight keep all existing paths clear.
+        for _,j in {-1,1} do
+            part(at(j*87,21,573)*A(.07,0,j*.09),17,2,113,dark)
+            for i=1,5 do
+                local bracket=at(j*93,14,510+i*21)
+                part(bracket*A(0,0,j*.5),2.1,18,2.4,steel)
+                part(bracket*C(-j*4,5,0),5,.32,1,'D6E6FF',true)
+                part(bracket*C(-j*3,10,0),10,.48,1.5,amber)
+            end
+            for i=1,6 do
+                local endWall=at(j*(21+11*i),12,657)
+                part(endWall*A(0,0,j*.14),5.2,23,2.7,dark)
+                part(endWall*C(0,4,1.5),2.6,.45,.26,'DA5D33',true)
+            end
+            part(at(j*36,23,594)*A(0,0,j*.29),2,18,2,'A95B26')
+        end
+        sign(scenery,at(-55,16,655),27,4,'R-07    /    AFT HOLD')
+        sign(scenery,at(55,16,655),27,4,'DANGER    /    LIFT')
+        for _,turn in {{0,160,-1},{80,360,1}} do
+            for i=-1,1 do
+                for _,j in {-1,1} do
+                    part(at(turn[1]+i*4,.05,turn[2]+j*2)*A(0,turn[3]*j*.65,0),.73,.08,5.4,'F2B455',true)
+                end
+            end
+        end
         for _,k in {'entry','exit','shop','debris'} do
             local b=s[k];local cf=C(b.x,0,b.z);local m=group(o.root,k)
             for _,j in {-1,1} do
@@ -168,7 +212,7 @@ function Deck.build(D,s,loader,template,small)
                 for j=-3,3 do box(m,'Lock',cf*C(j*4,4,1.7)*A(0,0,.4),2,5,.4,amber) end
             else
                 for j=1,8 do box(m,'Shutter',cf*C(0,j*2.6-1.3,0),34,2.48,1.4,iron) end
-                sign(m,cf*C(0,11,1),20,3,k=='exit' and 'EVAC   //   06' or k=='shop' and 'REFIT' or 'CARGO    A')
+                sign(m,cf*C(0,11,1),20,3,k=='exit' and 'EVAC   //   04' or k=='shop' and 'REFIT' or 'CARGO    A')
             end
             o.hatches[k]={m=m,cf=m:GetPivot(),lift=b.open and 1 or 0}
         end
@@ -194,6 +238,11 @@ function Deck.build(D,s,loader,template,small)
             for _,v in wreck:GetDescendants() do
                 if v:IsA('BasePart') then v.Color=color('745958') end
             end
+        end
+        for i=1,5 do
+            local origin=at(-16+i*2.45,30,21+i%2*2)
+            part(origin*A(.59,0,.12*i),.18,10,.18,'171C22')
+            part(origin*C(0,-5,0)*A(.43,.17*i,1.22),.48,8,.67,steel)
         end
         part(at(-34,12,52)*A(0,0,-.94),4,46,4,amber)
         prop('Hoist',at(-24,9,50)*A(.2,0,.85))
@@ -228,6 +277,10 @@ function Deck.build(D,s,loader,template,small)
             part(cf*C(0,.18,14),14,.4,11,iron)
             sign(scenery,cf*C(0,19,11),10,3,'POD  0'..i)
             if i~=4 then part(cf*C(0,8,7),15,16,1.5,steel) end
+        end
+        for _,j in {-1,1} do
+            part(at(16+j*6,13,804),.53,9,.46,'78DBEB',true)
+            part(at(16+j*6,2,794),.52,3,.42,'F9EB8A',true)
         end
         o.podDoor=part(at(16,24,792),15,16,.8,amber)
         light(at(16,12,789),'D6F4FF',28,3)
@@ -266,9 +319,21 @@ function Deck.soldier(root)
     p(0,3,0,2.3,2,1.4,'6D2827');p(0,4.8,0,1.68,1.62,1.56,dark)
     p(0,4.8,-.8,1.55,.31,.14,red,true)
     for _,j in {-1,1} do
-        p(j*.64,1,0,1,2.1,1.1,dark);p(j*1.23,3,-.61,.7,.9,2.3,steel)
+        p(j*.64,1,0,1,2.1,1.1,dark).Name=j<0 and 'LegL' or 'LegR'
+        p(j*1.23,3,-.61,.7,.9,2.3,steel)
     end
     p(.83,3.5,-1.64,.7,.7,3.4,dark)
     return m
+end
+function Deck.trooper(body,m,age)
+    local phase=(m.walk or 0)*1.52
+    local run=m.arrival and m.arrival>.65 and 1 or 0
+    local down=math.min(1,age*2.8)
+    local cf=C(m.x,down+.11*run*math.abs(math.sin(phase)),m.z)*A(0,-m.yaw,0)*A(-1.52*down-.05*run,0,.035*run*math.cos(phase))
+    body:PivotTo(cf)
+    for _,side in {-1,1} do
+        local p=body[side<0 and 'LegL' or 'LegR']
+        p.CFrame=cf*C(.64*side,2,0)*A(side*run*.69*math.sin(phase),0,0)*C(0,-1,0)
+    end
 end
 return Deck

@@ -18,7 +18,7 @@ s+=Path('tests/mesh_stubs.luau').read_text()
 for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:name(o)!='BalanceConfig'):
  n=name(mod)
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
-Path('build/show.luau').write_text('local mode="mock"\n'+s+Path('tests/presentation.luau').read_text())
+Path('build/show.luau').write_text('local mode="mock"\n'+s.replace('local modules={}',Path('tests/pose_math.luau').read_text()+'\nlocal modules={}')+Path('tests/presentation.luau').read_text())
 s+=Path('src/Pilot.client.luau').read_text()
 s+="""
 assert(shadowMask and services.Lighting.AmbientOcclusionIntensity==1.15)

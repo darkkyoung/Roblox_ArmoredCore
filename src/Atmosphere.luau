@@ -117,7 +117,7 @@ function Mill.init(scene)
 	-- Older Studio builds lack this property. LightingStyle and shadows live in the place.
 	local lighting=game:GetService('Lighting')
 	local ao=pcall(function() lighting.AmbientOcclusionIntensity=1.15 end)
-	print('MECHFIGHT 0.8.1 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
+	print('MECHFIGHT 0.8.2 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
 	for _,p in scene:WaitForChild('HotWorks'):GetChildren() do
 		if p.Name=='Diffuser' then
 			-- Sparse suspended dust under the high-bay fixtures.

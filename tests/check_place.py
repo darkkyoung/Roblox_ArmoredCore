@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.1.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.2.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -103,7 +103,7 @@ for name in ['Hoist','Truss','ToolChest','PowerUnit','Console']:
     geometry(current[name.encode()])
     assets.append(name)
 assets+=extra
-assets+=['ShipMotor','Clamp','Freight','EscapePod']
+assets+=['Freighter','Bracer','Gauntlet','Motion','ShipMotor','Clamp','Freight','EscapePod']
 assets+=['Enamel' ,'Strip1','Strip2','Strip3','Strip4']
 assert sorted(sources)==sorted(f.read_bytes() for f in [*Path('src').glob('*.luau'),*[Path('build',k+'.luau') for k in assets]])
 xml=ET.parse('build/inspect.rbxlx')
@@ -171,3 +171,10 @@ assert set(prop(o,'Name') for o in sockets)=={'Hoist','Console','ToolChest','Tru
 assert all('Origin' in children(e) for e in sockets)
 assert all(prop(o,'Anchored')=='true' for o in hall.findall('.//Item[@class="Part"]'))
 print('PASS dock spawn, anchored floor and fittings',len(sockets))
+
+_,_,v081=inspect(Path('dist/Mechfight-v0.8.1.rbxl').read_bytes())
+for key in (b'Combat',b'ShipMotor',b'BalanceConfig',b'DuelNet',b'DuelHub',b'MatchQueue',b'MatchService',b'Audio',b'Finish'):
+    assert current[key]==v081[key],key
+for name in ('Freighter','Bracer','Gauntlet'):
+    geometry(current[name.encode()])
+print('PASS 0.8.1 combat motors, balance, PvP, matchmaking and audio identical. 3 new Blender assets verified')

@@ -17,7 +17,7 @@ D.bays={
     {x=-20,d=400,dir=1,trigger=350,finish=-1,side=true},
 }
 D.lifts={{-23,639},{23,639}}
-D.route={{0,80},{0,160},{80,160},{80,300},{80,360},{0,360},{0,490},{0,570},{0,725},{20,790}}
+D.route={{0,80},{0,160},{80,160},{80,300},{80,360},{0,360},{0,490},{0,570},{0,725},{16,790}}
 D.checkpoints={{0,35},{80,300},{0,529},{0,649}}
 D.supplies={{-40,160,'repair'},{120,240,'repair'},{-40,440,'salvo'},{-76,567,'ammo'},{72,619,'repair'},{42,730,'ammo'}}
 D.cargo={{-40,540},{40,540},{-40,608},{40,608},{-38,28},{39,58},{-36,86},{43,8},{123,319},{44,291}}
@@ -113,7 +113,8 @@ function D.start(M,cp)
         for _,b in self.actors do
             if b.hp<=0 or b.arrival then continue end
             local d,t=M.relative(a,b)
-            local w=d+math.abs(t)*24+(M.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)<1 and 300 or 0)
+            if M.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)<1 then continue end
+            local w=d+math.abs(t)*24
             if w<score then score=w;best=b end
         end
         g.b=best or self.empty
@@ -123,7 +124,7 @@ function D.start(M,cp)
     s.empty.name='';s.empty.hp=0
     function s:boss()
         self.entry.open=false
-        self.phase='boss';self.lesson='fire';self.wait='fire'
+        self.phase='boss';self.lessons={}
         self.chief=self:add(0,611,870,'12 / BREAKER','boss')
         self:target()
     end
@@ -161,7 +162,7 @@ function D.start(M,cp)
     local function reward(item)
         if item.kind=='ammo' then s.ammo=math.min(96,s.ammo+42);s.notice='기관포 탄약 보급'
         elseif item.kind=='repair' then a.hp=math.min(a.maxHp,a.hp+260);s.notice='장갑 수리'
-        else s.bonus=3;s.notice='일제 발사기  ·  3회' end
+        else s.bonus=3;s.pickup=4;s.notice=nil end
         item.taken=true;s.untilTime=g.time+2
     end
     local function impactBox()
@@ -175,6 +176,21 @@ function D.start(M,cp)
         end
         return found,dist
     end
+    local function drop(m,kind)
+        local d=math.max(1,M.relative(a,m))
+        for _,angle in {0,1.57,-1.57,3.14} do
+            local x,z=(a.x-m.x)/d,(a.z-m.z)/d
+            local dx,dz=10*(x*math.cos(angle)-z*math.sin(angle)),10*(z*math.cos(angle)+x*math.sin(angle))
+            if M.trace(m.x,m.z,dx,dz,3.7)==1 then
+                table.insert(s.loot,{x=m.x+dx,z=m.z+dz,kind=kind});return
+            end
+        end
+        table.insert(s.loot,{x=m.x,z=m.z,kind=kind})
+    end
+    local function cleared()
+        for _,m in s.actors do if m.hp>0 then return false end end
+        return true
+    end
     function s:tick(u)
         if self.wait or self.cut or self.dead or self.done then return end
         local h=M.dt
@@ -185,12 +201,8 @@ function D.start(M,cp)
         local cargo=self.phase=='cargo'
         if cargo then u.fire=false end
         if self.ammo<=0 and self.bonus==0 then u.fire=false end
-        if self.lesson=='approach' or self.lesson=='catch' then
-            u.fire=false;u.punch=false;u.dash=false;u.x=0;u.z=0
-            u.yaw=M.follow(a,self.chief,h)
-        end
-        if self.lesson=='counter' then u.guard=false end
-        local volley=self.bonus>0 and not self.lesson
+        local volley=self.bonus>0
+        local hpBefore=a.hp
         a.rid=volley and 4 or 1;a.gun=M.guns[a.rid]
         M.motor(g,a,u,h)
         local active={}
@@ -205,10 +217,13 @@ function D.start(M,cp)
             local d,ang=M.relative(m,a)
             local cmd={}
             local canSee=M.trace(m.x,m.z,a.x-m.x,a.z-m.z,0)==1
-            if self.lesson and m==self.chief then
+            if m==self.chief and canSee and not self.lessons.dash then
+                -- Open with real fire, then close for a telegraphed punch. Never steer
+                -- the player or apply fake damage to force a prompt.
                 cmd.yaw=M.follow(m,a,h)
-                cmd.z=d>12.8 and 1 or 0
-                cmd.punch=self.lesson=='approach' and d<13.4 and math.abs(ang)<.2
+                cmd.z=d>12.9 and 1 or 0
+                cmd.fire=d>18 and math.abs(ang)<.065 and not self.lessons.guard
+                cmd.punch=d<14 and math.abs(ang)<.38
             elseif m.infantry or m.kind=='patrol' or (m.kind=='light' and self.phase=='armed') then
                 if canSee and d<65 then
                     cmd.yaw=M.follow(m,a,h)
@@ -254,8 +269,7 @@ function D.start(M,cp)
                 if e.kind=='gun' then e.v=len;e.y=math.clamp(M.height(a,len),.1,4.6) end
                 reward(box)
             end
-            if shot and self.lesson=='fire' then self.lesson='approach' end
-            if not shot and self.lesson=='counter' then self.lesson='dash';self.next=g.time+.45 end
+
         end
         for _,m in active do M.attack(g,m,a) end
         -- In-flight damage must use the launcher even after the last salvo.
@@ -266,35 +280,54 @@ function D.start(M,cp)
             if m.hp<=0 then
                 table.insert(g.events,{kind='ko',a=m});m.down=g.time
                 if m.kind=='boss' then
-                    table.insert(self.loot,{x=m.x,z=m.z,kind='ammo'})
-                    self.phase='resupply';self.lesson=nil;self.next=g.time+5
-                elseif m.kind=='patrol' then table.insert(self.loot,{x=m.x,z=m.z,kind='repair'})
-                elseif m.kind=='light' and self.phase=='armed' then table.insert(self.loot,{x=m.x,z=m.z,kind='ammo'}) end
+                    drop(m,'ammo')
+                    self.phase='resupply';self.lessons=nil;self.next=g.time+5
+                elseif m.kind=='patrol' then drop(m,'repair')
+                elseif m.kind=='light' and self.phase=='armed' then drop(m,'ammo') end
             end
         end
         if a.hp<=0 then self.dead=true;table.insert(g.events,{kind='ko',a=a});return end
-        if self.lesson=='approach' and self.chief.punch>.38 and self.chief.punch<.50 then
-            self.wait='guard';self.lesson='catch'
-        elseif self.lesson=='catch' and self.chief.punch<=.38 then self.lesson='counter';self.wait='switch'
-        elseif self.lesson=='dash' and g.time>=self.next then self.wait='dash';self.lesson=nil end
+        local learned=self.lessons
+        if learned then
+            local chief=self.chief
+            local range=M.relative(a,chief)
+            -- Only stop on a real encounter. If two actions coincide the defensive
+            -- cue wins. A held guard or an already enabled lock needs no re-press.
+            if not learned.guard and a.hp<hpBefore then
+                learned.guard=true
+                if not a.guard then self.wait='guard' end
+            elseif learned.guard and not learned.dash and chief.punch>.525 and chief.punch<=.61
+                and range<chief.tool.reach+1 and a.dash==0 and a.boostCD==0
+                and a.stun==0 and a.punch==0 and a.energy>=M.drive.dashCost then
+                self.wait='dash';learned.dash=true
+            elseif not learned.track and a.punch>.46 and a.punch<.38+a.charge
+                and range<66 and self:target()==chief then
+                learned.track=true
+                if not u.tracking then self.wait='track' end
+            end
+        end
         local p=D.route[self.route]
         if p and near(a,p[1],p[2],19) then self.route+=1 end
         if cargo then
-            if pos>=182 then self.route=4
-            elseif pos>=132 and a.x>20 then self.route=3
+            if pos>=182 or a.x>64 and pos>140 then self.route=4
+            elseif pos>=143 then self.route=3
             elseif pos>=102 then self.route=2 end
-        elseif self.phase=='armed' and pos>380 then self.route=pos>475 and 8 or 7 end
+        elseif self.phase=='armed' then
+            if pos>475 then self.route=8
+            elseif pos>380 or a.x<14 and pos>340 then self.route=7
+            elseif pos>345 then self.route=6 end
+        end
         if cargo and near(a,80,300,16) then
             self.cut='refit'
         elseif self.phase=='armed' and pos>520 then
-            self.cp=3;self.cut='intro';a.rid=1;a.gun=M.guns[1];table.clear(g.salvos);self.ammo=math.max(36,self.ammo)
+            self.cp=3;self.cut='intro';table.clear(g.salvos);self.ammo=math.max(36,self.ammo)
         elseif self.phase=='resupply' and g.time>=self.next then
             self.phase='wave';self:add(-21,637,255,'L03 / SWIFT','light')
-        elseif self.phase=='wave' and not arriving and not self:target() then
+        elseif self.phase=='wave' and not arriving and cleared() then
             self.phase='last';self:add(-19,635,295,'L03 / SWIFT','light');self:add(19,636,410,'D07 / RAIDER','heavy')
-        elseif self.phase=='last' and not arriving and not self:target() then
+        elseif self.phase=='last' and not arriving and cleared() then
             self.cp=4;self.phase='exit';self.bonus=0;self.exit.open=true;self.route=9
-        elseif self.phase=='exit' and near(a,20,790,15) then self.cut='drop' end
+        elseif self.phase=='exit' and near(a,16,790,10) then self.cut='drop' end
         self:target()
     end
     s:target()

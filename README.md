@@ -1,4 +1,8 @@
-# FILAMENT · MECHFIGHT v0.8.1
+# FILAMENT · MECHFIGHT v0.8.2
+
+[**Mechfight-v0.8.2.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.2.rbxl) · [챕터 00 연출과 테스트 순서](docs/v0.8.2.md)
+
+**v0.8.2**에서는 쓰러진 조종사가 눈을 뜨고 직접 07번 기체에 오른다. **F5**로 시작해 **WASD**로 접근하면 탑승한다. 조종석에 전원이 들어오면 **V**로 시점을 바꿀 수 있다. 챕터 00, AI 출격과 1대1 결투가 같은 탑승 연출을 쓴다. **Space**로 현재 컷씬을 넘길 수 있다.
 
 [**Mechfight-v0.8.1.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.1.rbxl) · [변경 사항과 테스트 순서](docs/v0.8.1.md)
 

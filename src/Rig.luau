@@ -57,15 +57,21 @@ function Rig:draw(m,delta,ko,staging)
 	local hit=clamp(m.hurt/.29,0,1)
 	local dead=m.hp<=0 and clamp(ko*1.6,0,1) or 0
 	local down=.41*speed*math.abs(cos(phase))^3+.42*wind+.72*guard+.53*hit+dead*3.6
-	local lean=root:VectorToObjectSpace(v)
+	local pose=self.clip
+    if pose then down-=pose[2] end
+    local lean=root:VectorToObjectSpace(v)
 	local twist=sin(phase)*speed*.061
 	local pitch=m.pitch or 0
     self.bend=(self.bend or pitch)+(pitch-(self.bend or pitch))*(1-math.exp(-delta*17))
     local bend=self.bend*.34
     local torso=root*C(.23*sin(phase)*speed,8.7-down,.62*hit+.43*wind-.76*slam)
 		*A(bend+.005*lean.Z+.23*hit-.18*slam-.74*dead,.29*slam-.24*wind+twist,-.005*lean.X+.08*hit+.22*dead+twist*.68)
-	self:pose('Hull',torso)
+	if pose then
+        torso=torso*C(pose[1],0,pose[3])*A(math.rad(pose[4]),math.rad(pose[5]),math.rad(pose[6]))
+    end
+    self:pose('Hull',torso)
 	local head=torso*C(0,2.8,-.22)*A(pitch-bend+.05*recoil-.39*dead,-.25*slam+.22*wind,0)
+    if pose then head=head*A(math.rad(pose[7]),math.rad(pose[8]),math.rad(pose[9])) end
     self:pose('Head',head)
     -- Mount the eye on the head, keeping aim orientation independent of gait and roll.
     local mount=C(head.Position)*root.Rotation*A(pitch,0,0)
@@ -78,7 +84,23 @@ function Rig:draw(m,delta,ko,staging)
 		local t=(m.walk/12.8+(side==1 and .5 or 0))%1
 		local swing=t<.5 and speed>.04
 		local lift=0
-		if speed<.04 or m.dash>0 or dead>0 then
+        if self.march then
+            -- Pin the planted foot to the deck during the entrance. Distances
+            -- follow the root curve, so impacts never drift at a low frame rate.
+            local stride=6.3
+            local n=self.march*10
+            local turn=math.min(9,math.floor(n))
+            local u=n-turn
+            local moving=turn%2==(side==-1 and 0 or 1)
+            local start=math.max(0,turn-.5)
+            local stop=math.min(10,turn+1.5)
+            local along=moving and start+(stop-start)*u*u*(3-2*u) or turn+.5
+            if turn==0 and not moving then along=0 end
+            if turn==9 and not moving then along=9.5+.5*u end
+            foot.pos=neutral+root.LookVector*((along-n)*stride)
+            foot.start=foot.pos
+            lift=moving and 1.21*sin(math.pi*u) or 0
+        elseif speed<.04 or m.dash>0 or dead>0 then
 			foot.pos=foot.pos:Lerp(neutral,1-math.exp(-delta*20))
 			foot.start=foot.pos
 		elseif swing then
@@ -102,19 +124,24 @@ function Rig:draw(m,delta,ko,staging)
 		self:pose('Shin'..id,segment(knee,ankle,root))
 		self:pose('Boot'..id,C(ankle)*root.Rotation*A(-lift*.12,0,0))
 		local arm=torso*C(side*4.12,.53,0)*A(.07*speed*side*sin(phase)+(side==1 and (wind*.5-slam*.48) or recoil*.09)-guard*.76,0,0)
-		self:pose('Arm'..id,arm)
+		if pose then arm=arm*A(math.rad(pose[side<0 and 10 or 11]),0,math.rad(side*pose[12])) end
+        self:pose('Arm'..id,arm)
 		local elbow=arm*C(0,-2.51,0)
 		local base=C(elbow.Position)*root.Rotation*A(pitch,0,0)
         -- Use the existing weapon geometry. Brace both wrists below the visor,
         -- leaving a viewing slit between them even at full elevation.
         if self.inside then
-            base=mount*C(side*(3.84-1.02*guard),-4.18+1.5*guard+.19*speed*sin(phase),-1.35-1.05*guard)
+            base=mount*C(side*(4.25-.91*guard),-4.72+1.76*guard+.19*speed*sin(phase),-1.08-1.17*guard)
         end
-        local brace=self.inside and .35 or 1
+        if pose then
+            base=base*A(math.rad(pose[side<0 and 13 or 14]),0,0)*C(side*(self.install or 0),0,0)
+        end
+        if side==-1 then self.leftSocket=base else self.rightSocket=base end
+        local brace=self.inside and .29 or 1
 		if side==-1 then
 			local gun=base*C(0,.24+guard*.6,recoil*.49)*A(.075+.075*recoil+.54*guard*brace-.84*dead,-.052-guard*.15,0)
 			self:pose('Gun',gun)
-			self:pose('Rotor',gun*C(0,0,-3.17)*A(0,0,(not m.rid or m.rid==1) and m.spin or 0))
+			self:pose('Rotor',gun*C(0,0,-3.17)*A(0,0,(not m.rid or m.rid==1) and (m.spin+(pose and math.rad(pose[15]) or 0)) or 0))
 			self.muzzle=(gun*C(0,0,-(m.gun and m.gun.tip or 7.42))).Position
 		else
 			local drive=base*C(-guard*.62*brace,.12+wind*.86+slam*.66,wind*.48)*A(.045+.19*wind+guard*.8*brace-.91*dead,.1+.22*slam+.27*guard*brace,0)

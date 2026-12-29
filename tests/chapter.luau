@@ -3,6 +3,7 @@ local D=require('../src/Distress')
 local C=require('../src/Combat')
 local s=D.start(M,1)
 local a=s.g.a
+assert(not s:target(), 'no targeting through closed doors')
 local function advance(n,u)
     for i=1,n do s:tick(u);table.clear(s.g.events) end
 end
@@ -41,15 +42,25 @@ advance(230,{yaw=0,pitch=0,fire=true});assert(s.bonus<3 and s.ammo>=45)
 advance(30,{})
 assert(not scout.arrival and scout.x>=-2)
 s=D.start(M,3);a=s.g.a
-advance(180,{});assert(s.g.time==0)
-s.wait=nil;advance(700,{yaw=0,fire=true});assert(s.wait=='guard',tostring(s.lesson))
-s.wait=nil;advance(80,{guard=true});assert(s.wait=='switch' and a.hp==1000)
-s.wait=nil;advance(180,{punch=true});assert(s.wait=='dash')
-s.wait=nil;advance(1,{dash=true})
+advance(2,{})
+assert(s.wait=='guard' and a.hp<1000 and not s.lessons.dash)
+local timestamp=s.g.time
+advance(180,{})
+assert(s.g.time==timestamp)
+s.wait=nil;advance(1,{guard=true})
+assert(a.guard)
+advance(530,{guard=true})
+assert(s.wait=='dash' and s.chief.punch>.38)
+s.wait=nil;advance(1,{dash=true,x=1})
+assert(a.dash>0)
+advance(90,{})
+advance(60,{yaw=0,punch=true})
+assert(s.wait=='track' and a.punch>.38)
+s.wait=nil
 for i=1,16000 do
     local b=s:target()
     local d=b and M.relative(a,b) or 99
-    s:tick({z=b and d>13 and 1 or 0,punch=d<15,fire=d>=15,yaw=b and M.follow(a,b,M.dt) or a.yaw})
+    s:tick({tracking=true,z=b and d>13 and 1 or 0,punch=d<15,fire=d>=15,yaw=b and M.follow(a,b,M.dt) or a.yaw})
     if s.phase=='exit' then break end
     assert(not s.dead)
 end
@@ -57,3 +68,19 @@ assert(s.exit.open and s.cp==4 and #s.actors==4)
 s=D.start(M,4);a=s.g.a
 walk(0,725);walk(16,794);assert(s.cut=='drop')
 print('PASS salvage, guided freeze, guard, punch, waves, checkpoints and pod')
+
+-- A hidden raider must never count as dead. No timeout-based prompts.
+s=D.start(M,3);a=s.g.a
+local b=s.chief
+a.x=-40;a.z=D.z(520);b.x=-40;b.z=D.z(560)
+assert(not s:target())
+s.phase='last';s.lessons=nil;advance(8,{})
+assert(not s.exit.open)
+s=D.start(M,3);a=s.g.a
+advance(1,{guard=true})
+assert(not s.wait and a.guard)
+advance(3,{z=1})
+assert(a.vz<0 and not a.guard)
+s.chief.z=a.z-15;advance(2,{tracking=true,punch=true})
+assert(a.punch>0 and not s.wait)
+print('PASS cover/clearance, no forced steering or guard, already learned inputs skip')

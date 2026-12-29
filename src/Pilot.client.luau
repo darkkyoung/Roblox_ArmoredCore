@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.1';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.2';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
@@ -117,6 +117,7 @@ local function burst(pos,dir,tint,radius)
 	end
 end
 local function animateFX(dt)
+    local cameraFrame=workspace.CurrentCamera.CFrame
 	for _,e in effects do
 		if e.life<=0 then continue end
 		e.life-=dt
@@ -139,7 +140,12 @@ local function animateFX(dt)
 			end
 		else
 			f.CFrame=e.pos;f.Size=V(e.width,e.width,e.length);f.Transparency=t
-		end
+        end
+        -- Fade sparks and chips as they approach the lens. Leave long ballistic tracers alone.
+        if cameraFrame and e.length<10 then
+            local range=(f.CFrame.Position-cameraFrame.Position).Magnitude
+            f.Transparency=math.max(f.Transparency,clamp((4-range)/3,0,1))
+        end
 	end
 end
 local flash=fxPart();local light=Instance.new('PointLight')
@@ -189,14 +195,16 @@ local function begin()
     ui:show(true)
     ui:practice(dock.training)
 end
+local Board=require(RS:WaitForChild('Boarding'))
 local function embark(callback)
+    Board.inset(nil)
     if not game.PlaceId then callback();return end
     clear()
     local a=g.a
     rigs[1].feet={};rigs[1].rendered=false;rigs[1]:draw(a,.016,0,false)
     local ok,b=pcall(function()
         local root=C(a.x,0,a.z)*A(0,-a.yaw,0)
-        return require(RS.Boarding).new(root,Players.LocalPlayer,require(RS.CargoDeck).part,play)
+        return Board.new(root,Players.LocalPlayer,require(RS.CargoDeck).part,play,rigs[1],a)
     end)
     if not ok then warn(b);callback();return end
     boarding={movie=b,t=0,after=callback}
@@ -222,7 +230,8 @@ dock.prepare=function(index)
     fitRival(index,Combat.new(nil,nil,nil,index).b,'932F27','F5F4EB')
 end
 local function returnHome(garage)
-    if boarding then boarding.movie.model:Destroy();boarding=nil end
+    Board.inset(nil)
+    if boarding then boarding.movie.close();boarding=nil end
     match=nil
     dock:setQueue(nil)
     clearFlights();reset()
@@ -396,7 +405,11 @@ Gui.MenuOpened:Connect(stop)
 Input.InputBegan:Connect(function(input,used)
 	if used or Gui.MenuIsOpen or Input:GetFocusedTextBox() then return end
 	if story then story:key(input,true);return end
-    if boarding or starting then return end
+    if boarding then
+        if input.KeyCode==K.Space then boarding.t=Board.duration end
+        return
+    end
+    if starting then return end
     if ready then dock:input(input);return end
     if g.count or (match and match.loading) then return end
 	local key=input.KeyCode
@@ -521,6 +534,7 @@ for _,model in scene:WaitForChild('Cover'):GetChildren() do
 	local pivot=model:WaitForChild('Mold').Position
 	table.insert(occluded,{x=pivot.X,z=pivot.Z,parts=model:GetChildren(),fade=false})
 end
+local cameraClearance=1
 local function camera(dt,d,a,view,motor,rig,depth)
     local first=if motor then view else first
 	local cam=workspace.CurrentCamera
@@ -538,8 +552,8 @@ local function camera(dt,d,a,view,motor,rig,depth)
     local look=face*A(elevation,0,0)
     local distance=math.clamp(depth or d,8,180)
     local focus=face:PointToWorldSpace(V(0,Combat.height(a,distance),-distance))
-    local back=23.6-11.2*proximity
-    local eye=V(8.8+6*proximity,clamp(15.3+5*proximity-.22*bounce-sin(elevation)*back,3,27),back*cos(elevation))
+    local back=18.4-8.16*proximity
+    local eye=V(7.3+5.5*proximity,clamp(14.7+4.4*proximity-.22*bounce-sin(elevation)*back,3,27),back*cos(elevation))
     local at=face:PointToWorldSpace(eye)
     if first then
         at=(rig or rigs[1]).eye or face:PointToWorldSpace(V(0,11.2,-1.8))
@@ -549,9 +563,12 @@ local function camera(dt,d,a,view,motor,rig,depth)
 	if not first then
 		local dx,dz=at.X-a.x,at.Z-a.z
 		local fraction=motor and motor.trace(a.x,a.z,dx,dz,1) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
-		if fraction<1 then
-			at=V(a.x+dx*fraction,math.min(27,at.Y+6*(1-fraction)),a.z+dz*fraction)
-		end
+        cameraClearance=math.min(fraction,cameraClearance+(fraction-cameraClearance)*(1-math.exp(-dt*12)))
+        if cameraClearance<1 then
+            at=V(a.x+dx*cameraClearance,math.min(27,math.max(at.Y,17*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
+        end
+    else
+        cameraClearance=1
 	end
 	-- Hide only scenery behind the pilot that crosses the chase camera ray.
 	local _,block=Combat.trace(a.x,a.z,at.X-a.x,at.Z-a.z,3.8)
@@ -566,6 +583,7 @@ local function camera(dt,d,a,view,motor,rig,depth)
 	cam.CFrame=CFrame.lookAt(at,focus)*A(kick+amp*.014*sin(clock*92),amp*.011*sin(clock*121),amp*.017*sin(clock*67))
 	cam.Focus=C(focus)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
+    Board.inset(first and cam or nil)
 	shake*=math.exp(-dt*10);kick*=math.exp(-dt*15);fovKick*=math.exp(-dt*8)
 end
 local function steering(dt)
@@ -677,9 +695,11 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
     if starting then return end
     if boarding then
         boarding.t+=dt
-        boarding.movie.step(math.min(1,boarding.t/4))
-        if boarding.t>=4 then
-            local done=boarding.after;boarding.movie.model:Destroy();boarding=nil;done()
+        local ok,err=pcall(boarding.movie.step,math.min(Board.duration,boarding.t))
+        if not ok then warn('Boarding',err) end
+        if not ok or boarding.t>=Board.duration then
+            local done=boarding.after;boarding.movie.close();boarding=nil
+            first=true;rigs[1]:cockpit(true);done()
         end
         return
     end
@@ -693,7 +713,19 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
             if done then save(5) end
             if restart then task.defer(playStory,restart) else
                 returnHome(false)
-                if done then dock:message('CHAPTER 00 완료  ·  강하 성공') end
+                if done then
+                    local transit=curtain()
+                    local panel=transit:FindFirstChildOfClass('TextLabel')
+                    panel.Text=''
+                    task.spawn(function()
+                        for i=1,36 do
+                            task.wait(.021)
+                            panel.BackgroundTransparency=i/36
+                        end
+                        transit:Destroy()
+                    end)
+                    dock:message('CHAPTER 00 완료  ·  강하 성공')
+                end
             end
         end
         return
@@ -771,6 +803,7 @@ task.defer(function()
             if #rig.parts<=18 then dock:thumbnail(i,rig,m.x,m.z) end
             task.wait()
         end
+        if game.PlaceId then Board.prepare(Brawler,require(RS.CargoDeck).part) end
         Brawler.fittings(hall)
     end)
     if not ok then warn('Dock displays',reason) end
