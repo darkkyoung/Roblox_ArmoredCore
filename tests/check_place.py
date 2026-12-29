@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.6.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.7.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -113,6 +113,11 @@ rs=children(children(xml)['ReplicatedStorage'])
 assert rs['DuelWire'].attrib['class']=='RemoteEvent' and rs['DuelNet'].attrib['class']=='ModuleScript'
 server=children(children(xml)['ServerScriptService'])
 assert server['DuelHub'].attrib['class']=='ModuleScript' and server['Solo'].attrib['class']=='Script'
+assert all(server[name].attrib["class"]=="ModuleScript" for name in ["MatchQueue","MatchService"])
+_,_,v06=inspect(Path("dist/Mechfight-v0.6.rbxl").read_bytes())
+for key in (b"Combat",b"BalanceConfig",b"Rig",b"Finish",b"Audio",b"DuelNet"):
+    assert current[key]==v06[key],key
+print("PASS v0.6 combat, balance, rig, sound, finish and prediction byte-identical")
 scene=children(children(xml)['Workspace'])['Foundry']
 assert children(children(children(xml)['StarterPlayer'])['StarterPlayerScripts'])['Pilot'].attrib['class']=='LocalScript'
 assert len(children(scene)['Cover'].findall('Item'))==4

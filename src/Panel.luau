@@ -94,7 +94,8 @@ function Panel.new(player)
 	local eh=txt(enemy,'Hull',231,6,89,23,'',17,ink,right)
 	local enemyHp=meter(enemy,'Armor',33,304,red)
 	local mode=txt(enemy,'View',0,65,336,25,'',14,ink,center)
-	local scope=dock('Sight',.5,.5,.5,.5,100,100,false)
+	local ping=txt(enemy,'Ping',0,89,336,22,'',13,ice,center)
+    local scope=dock('Sight',.5,.5,.5,.5,100,100,false)
 	local brackets={}
 	for _,s in {-1,1} do
 		for _,k in {-1,1} do
@@ -178,6 +179,12 @@ function Panel.new(player)
 		heatTxt.Text=string.format('HEAT   %d%%     %s',a.heat,a.hot and 'COOLING' or '')
 		boostTxt.Text=string.format('THRUST   %d%%    %s',a.energy,a.boostCD>0 and string.format('%.1fs',a.boostCD) or '')
 		mode.Text=(first and 'COCKPIT' or 'CHASE')..'    /    '..(not lock and 'MANUAL' or melee and 'TRACK' or g.assist and 'ASSIST +' or 'ASSIST')
+        ping.Visible=g.pvp==true and g.ms~=nil
+        if ping.Visible then
+            local function latency(v) return v>0 and tostring(v) or '–' end
+            ping.Text='내 핑  '..latency(g.ms)..' ms      /      상대  '..latency(g.peerMs)..' ms'
+            ping.TextColor3=math.max(g.ms,g.peerMs)>150 and red or math.max(g.ms,g.peerMs)>100 and orange or ice
+        end
         if g.pvp then
             local seconds=math.max(0,math.ceil(g.remaining or 180))
             mode.Text=mode.Text..string.format('    %d:%02d',math.floor(seconds/60),seconds%60)
@@ -188,7 +195,7 @@ function Panel.new(player)
 		weapon.TextColor3=melee and orange or ink
 		weapon.Position=UDim2.fromOffset(-90,98+6*switched)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.6    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.7    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end

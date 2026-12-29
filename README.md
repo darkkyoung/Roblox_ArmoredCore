@@ -1,10 +1,14 @@
-# FILAMENT · MECHFIGHT v0.6
+# FILAMENT · MECHFIGHT v0.7
 
-[**Mechfight-v0.6.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.6.rbxl) · [1대1 결투 테스트 안내](docs/v0.6.md)
+[**Mechfight-v0.7.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.7.rbxl) · [글로벌 매칭과 핑 테스트](docs/v0.7.md)
+
+[이전 v0.6 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.6.rbxl) · [1대1 결투 테스트 안내](docs/v0.6.md)
 
 [이전 v0.5.1 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.1.rbxl) · [밸런스 조정 안내](docs/v0.5.1.md) · [v0.5 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.5.rbxl) · [격납고 사용법](docs/v0.5.md) · [이전 v0.4 다운로드](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.4.rbxl)
 
-**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 PvP·AI 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 같은 서버의 플레이어나 네 종류의 AI와 맞붙는다.
+**FOUNDRY DOCK** 격납고에서 기체를 조립하고 IRON PIT 제철소로 출격하는 PC용 PvP·AI 테스트판이다. 4종의 기체와 근접 4종, 원거리 4종을 조합해 다른 격납고를 포함한 전체 매칭 대기자 또는 네 종류의 AI와 맞붙는다.
+
+**v0.7**은 게시된 게임에서 같은 권역의 플레이어부터 찾는다. 15초 후 인접 권역, 30초 후 양쪽이 선택하면 전 세계까지 검색한다. 결투 전용 서버에서 두 사람의 핑을 확인한다. 대기 및 핑 기준은 [MatchQueue](src/MatchQueue.luau)에서 조정한다.
 
 **v0.6**에서 격납고에 1대1 결투를 추가했다. Q를 켜면 근접은 자동 추적, 원거리는 조준점 근처에서 마우스 감도만 낮아진다. 승패와 피해 판정은 PvP 서버가 처리한다.
 
@@ -16,7 +20,9 @@
 
 ## 실행
 
-**PvP**는 Studio의 Server & Clients에서 클라이언트 2개로 시작한다. 두 창에서 각각 **저장 · 장착 → 격납고 → 1대1 결투**를 누른다. 전투 중 P는 메뉴를 열고 경기는 계속된다. 종료 후 두 명 모두 R을 누르면 재경기한다.
+**서버 간 매칭**은 테스트용 경험에 이 파일을 게시하고 Roblox 앱에서 실행한다. 하나의 Place로 격납고와 전용 전투 서버를 운영한다.
+
+**로컬 PvP**는 Studio의 Server & Clients에서 클라이언트 2개로 시작한다. 두 창에서 각각 **저장 · 장착 → 격납고 → 1대1 결투**를 누른다. 전투 중 P는 메뉴를 열고 경기는 계속된다. 종료 후 두 명 모두 R을 누르면 재경기한다.
 
 **AI전**
 

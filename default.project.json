@@ -445,6 +445,8 @@
     "ServerScriptService": {
       "$className": "ServerScriptService",
       "DuelHub": { "$path": "src/DuelHub.luau" },
+      "MatchQueue": { "$path": "src/MatchQueue.luau" },
+      "MatchService": { "$path": "src/MatchService.luau" },
       "Solo": {
         "$path": "src/Solo.server.luau"
       }

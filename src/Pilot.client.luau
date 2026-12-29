@@ -9,6 +9,7 @@ local Combat=require(RS:WaitForChild('Combat'))
 local Net=require(RS:WaitForChild('DuelNet'))
 local wire=RS:WaitForChild('DuelWire')
 local match
+local dedicated,online=false,false
 local Rig=require(RS:WaitForChild('Rig'))
 local Panel=require(RS:WaitForChild('Panel'))
 local Finish=require(RS:WaitForChild('Finish'))
@@ -206,22 +207,74 @@ ui.refit=function(garage)
     if ready or (match and match.loading) or not (paused or g.result) then return end
     if match then
         if garage and not g.result then return end
-        if not g.closed then wire:FireServer('leave',match.id) end
+        if dedicated or not g.closed then wire:FireServer('leave',match.id,garage==true) end
     end
-    returnHome(garage)
+    returnHome(garage and not dedicated)
+    if dedicated then dock:setQueue('격납고 복귀 중…',false) end
 end
-dock.join=function(build) wire:FireServer('join',0,table.clone(build)) end
+dock.join=function(build)
+    if not online then wire:FireServer('join',0,table.clone(build));return end
+    local slots={}
+    for i=1,4 do slots[i]=dock.slots[i] or false end
+    wire:FireServer('join',0,{kit=build,slots=slots,bot=dock.opponent})
+end
+dock.expand=function() wire:FireServer('expand',0) end
 dock.cancelQueue=function()
     dock:setQueue('대기 취소 중…',false)
     wire:FireServer('cancel',0)
 end
+local notices={
+    badPing='핑 조건 초과  ·  격납고 복귀 중…',
+    region='같은 권역 검색 중…',near='인접 권역까지 검색 중…',world='전 세계 검색 중…',
+    unknown='지역 미확인  ·  현재 서버 우선',reconnect='매칭 서비스 재연결 중…',pair='상대 확인 중…',
+    depart='전용 결투 서버로 이동 중…',returning='공용 격납고 복귀 중…',retry='서버 이동 재시도 중…',
+    stranded='서버 이동 실패  ·  복귀를 다시 눌러줘',admit='결투 참가 확인 중…',
+    peer='상대 입장 대기 중…',probe='양쪽 핑과 연결 안정성 확인 중…',
+    missing='상대 입장 실패',ping='핑 조건 초과',signal='핑 측정 실패',assembly='기체 준비 실패',
+    expired='상대 연결 만료',duplicate='이전 대기 종료 후 다시 시도해줘',transport='이동 실패  ·  다시 신청해줘',
+    unavailable='매칭 서비스 연결 실패',cooldown='잠시 후 다시 신청해줘',timeout='대기 시간 종료',
+    invalid='장비를 다시 선택해줘',cancel='대전 취소',
+}
 local function receive(kind,id,x,y,z,name)
+    if kind=='route' then
+        if match then returnHome(false) end
+        local retry
+        if x=='stranded' then
+            retry=function()
+                dock:setQueue(notices.returning,false)
+                wire:FireServer('retryHome',0)
+            end
+        end
+        dock:setQueue(notices[x] or '준비 중…',y,z,retry)
+        return
+    elseif kind=='restore' then
+        online=not x.studio;dedicated=x.arena==true
+        dock:setQueue(nil)
+        if x.bot then dock.opponent=x.bot end
+        dock.slots=x.slots or {}
+        if x.kit then
+            if not dock:updateBuild(x.kit) then
+                if dedicated then wire:FireServer('fault',0) end
+                return
+            end
+            dock.saved=table.clone(x.kit)
+        end
+        dock:home()
+        if dedicated then
+            dock:setQueue(notices.peer,false);wire:FireServer('installed',0)
+        elseif x.requeue then
+            dock:setQueue((notices[x.reason] or '매칭 실패')..'  ·  재검색 중…',true)
+            dock.join(dock.saved)
+        elseif x.garage then dock:open()
+        elseif notices[x.reason] then dock:message(notices[x.reason]) end
+        return
+    end
     if kind=='waiting' then return end
     if kind=='back' then
         if not dock.waiting and (not match or match.id~=id) then return end
         if match and match.loading then match.aborted=true;return end
         returnHome(false)
-        dock:message(x=='timeout' and '대기 시간 종료' or x=='invalid' and '장비를 다시 선택하세요' or '대전 취소')
+        dock:message(notices[x] or '대전 취소')
         return
     end
     if kind=='prepare' then
@@ -233,6 +286,7 @@ local function receive(kind,id,x,y,z,name)
         local other=x==1 and z or y
         local ok,err=pcall(fitRival,'P'..table.concat(other,'-'),view.b,dock:colors(other))
         state.loading=false
+        if match~=state then return end
         if state.aborted or not ok then
             if not ok then warn('Duel assembly',err);wire:FireServer('leave',id) end
             returnHome(false);dock:message('결투 준비 취소');return
@@ -243,7 +297,10 @@ local function receive(kind,id,x,y,z,name)
         return
     end
     if not match or match.id~=id then return end
-    if kind=='count' then g.count=tostring(x)
+    if kind=='ping' then
+        g.ms=x;g.peerMs=y
+        match.latency=match.latency and match.latency*.75+x*.25 or x
+    elseif kind=='count' then g.count=tostring(x)
     elseif kind=='go' then g.count=nil;match.live=true;clear()
     elseif kind=='state' or kind=='over' then
         Net.receive(g,match.seat,x)
@@ -478,7 +535,16 @@ local function networkFrame(dt)
     end
     blend('pilot',actor)
     actor.yaw=yaw
-    return actor,blend('enemy',table.clone(g.b))
+    local other=table.clone(g.b)
+    -- Bounded visual lead for ordinary walking. Never rewind hits, dashes or hit stop.
+    if m.latency and g.stop<=0 and other.stun<=0 and other.dash<=0 and other.punch<=0 then
+        local lead=math.min(m.latency/2000,.05)
+        local x,z=other.vx*lead,other.vz*lead
+        if Combat.trace(other.x,other.z,x,z,4.8)==1 then
+            other.x=clamp(other.x+x,-67,67);other.z=clamp(other.z+z,-81,81)
+        end
+    end
+    return actor,blend('enemy',other)
 end
 Run:BindToRenderStep('MechfightPilot',Enum.RenderPriority.Camera.Value+5,function(dt)
 	dt=math.min(dt,.1)
@@ -572,6 +638,8 @@ task.defer(function()
     end)
     if not ok then warn('Dock displays',reason) end
     dock.busy=false;dock:home()
+    dock:setQueue('격납고 연결 중…',false)
+    wire:FireServer('hello',0)
     local painted,err=pcall(Finish.paint,hall)
     if not painted then warn('Dock surface wear',err) end
 end)

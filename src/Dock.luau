@@ -62,6 +62,7 @@ function Dock.new(player,Combat,input,style,initial)
     local current=text(nav,'Current',19,33,327,26,'',14,muted)
     local duel=button(nav,'Duel',776,12,158,46,'1대1 결투',function()
         if self.waiting then
+            if self.retryHome then self.retryHome();return end
             if self.cancelable then self.cancelQueue() end
         elseif not self.busy then
             self:setQueue('상대 찾는 중…',true)
@@ -69,6 +70,10 @@ function Dock.new(player,Combat,input,style,initial)
         end
     end)
     duel.BackgroundColor3=teal;duel.TextColor3=coal
+    local expand=button(nav,'Expand',503,12,264,46,'전 세계로 확대  ·  핑 증가 가능',function()
+        if self.waiting and self.allowWorld then self.expand() end
+    end)
+    expand.Visible=false;expand.TextColor3=orange
     local prompt=panel('Interaction',.5,.833,.5,1,360,41)
     local action=button(prompt,'Use',0,0,360,41,'',function() self:use() end)
     action.TextColor3=orange
@@ -162,9 +167,11 @@ function Dock.new(player,Combat,input,style,initial)
         scaleNote.Text=weapon and '동종 무기 최고 수치 기준' or '4종 중 최고 수치 기준'
         notice.Text=note or (tab==5 and '프리셋은 이번 플레이 세션에만 저장돼.' or (names[d[4]]..'    /    '..a.tool.label..'  +  '..a.gun.label))
     end
-    function self:setQueue(status,cancelable)
+    function self:setQueue(status,cancelable,world,retry)
+        self.allowWorld=world;expand.Visible=world==true
+        self.retryHome=retry
         self.waiting=status;self.busy=status~=nil;self.cancelable=cancelable
-        duel.Text=status and (cancelable and '대기 취소' or '준비 중…') or '1대1 결투'
+        duel.Text=retry and '복귀 재시도' or status and (cancelable and '대기 취소' or '준비 중…') or '1대1 결투'
         for _,b in self.soloButtons do b.Visible=not status end
         if status then prompt.Visible=false end
         redraw()

@@ -12,6 +12,7 @@ local function loadout(t)
     end
     return result
 end
+Hub.loadout=loadout
 local function stick(yaw)
     return {x=0,z=0,yaw=yaw,seq=0,ack=0,age=0}
 end
