@@ -1,4 +1,16 @@
-# FILAMENT · MECHFIGHT v0.8.4
+# FILAMENT · MECHFIGHT v0.8.5
+
+[**Mechfight-v0.8.5.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.5.rbxl) · [8종 무기와 1인칭 비교](docs/v0.8.5.md) · [Blender 원본과 PBR 맵](models/v0.8.5) · [지난 버전](dist)
+
+**조종석에서 보이는 무기**에 초점을 맞춰 근접 4종과 원거리 4종을 다시 모델링했다. 무기 윗면에 모델 번호를 새기고 가드할 때 보이는 안쪽에는 배관과 정비 덮개를 달았다. 1인칭 전투 중에는 계기판이 하단 중앙에 모인다.
+
+![포지 연방 4종에 새 무장을 장착한 Blender 렌더](docs/Forge085.jpg)
+
+Roblox Studio에서 RBXL을 열고 **F5**로 시작한다. 챕터에서 **P → Backspace**로 격납고에 들어가 **정비소 → 근접 / 원거리 → 저장 · 장착 → AI 훈련** 순서로 시험해 볼 수 있다. **V**로 시점을 전환하고 **우클릭**으로 가드한다.
+
+기체 한 대에 무기 두 개를 장착한 64개 조합의 평균 삼각형 수를 23,643개에서 17,909개로 줄였다. [조합별 실측표](docs/Armory085.csv)는 RBXL에 들어 있는 메시를 비교한 결과다. 실제 프레임 속도는 기기와 장면에 따라 달라진다.
+
+## v0.8.4 · 포지 연방 기체 4종
 
 [**Mechfight-v0.8.4.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.4.rbxl) · [포지 4종 앞뒷면과 테스트 안내](docs/v0.8.4.md) · [Blender 원본과 PBR 맵](models/v0.8.4)
 

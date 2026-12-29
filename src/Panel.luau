@@ -31,8 +31,9 @@ local function feather(parent,degrees)
     grad.Rotation=degrees;grad.Parent=parent
 end
 local function keyline(parent,w,tint)
-    box(parent,'Edge',0,0,w,1,steel,.24,6)
+    local edge=box(parent,'Edge',0,0,w,1,steel,.24,6)
     box(parent,'Accent',0,0,44,2,tint,0,7)
+    return edge
 end
 local center,right=Enum.TextXAlignment.Center,Enum.TextXAlignment.Right
 function Panel.new(player)
@@ -92,14 +93,21 @@ function Panel.new(player)
     local function meter(parent,name,y,w,h,tint)
         local b=box(parent,name,15,y,w,h,steel,.41,6)
         local fill=box(b,'Level',0,0,w,h,tint,0,7)
-        for i=1,9 do box(b,'Tick',math.round(w*i/10)-1,0,2,h,dark,.04,8) end
+        local ticks={}
+        for i=1,9 do ticks[i]=box(b,'Tick',math.round(w*i/10)-1,0,2,h,dark,.04,8) end
         return function(n,c)
             fill.Size=UDim2.fromScale(math.clamp(n,0,1),1)
             fill.BackgroundColor3=c or tint
+        end,function(compact)
+            local width=compact and 126 or w
+            b.Position=UDim2.fromOffset(compact and 11 or 15,y)
+            b.Size=UDim2.fromOffset(width,h)
+            for i,t in ticks do t.Position=UDim2.fromOffset(math.round(width*i/10)-1,0) end
         end
     end
     local status=dock('Foundry',.025,.952,0,1,255,80,true)
-    feather(status,0);keyline(status,255,orange)
+    feather(status,0)
+    local hullEdge=keyline(status,255,orange)
     for _,j in {-1,1} do
         box(status,'Shield',21+j*5,13,3,10,orange,0,8)
         box(status,'Shield',21+j*3,20,3,8,orange,0,8,57*j)
@@ -107,21 +115,22 @@ function Panel.new(player)
     box(status,'Shield',16,12,13,3,orange,0,8)
     local identity=txt(status,'ID',38,7,139,24,'',15,ink)
     local hull=txt(status,'Hull',176,4,64,29,'',22,ink,right)
-    local hp=meter(status,'Armor',36,225,10,orange)
+    local hp,hpLayout=meter(status,'Armor',36,225,10,orange)
     local speed=txt(status,'Drive',15,50,105,23,'',14,dim)
     local drive=txt(status,'Cycle',107,50,133,23,'',14,ice,right)
     local arm=dock('Power',.975,.952,1,1,255,80,true)
-    feather(arm,180);keyline(arm,255,ice)
+    feather(arm,180)
+    local powerEdge=keyline(arm,255,ice)
     for i=-1,1 do box(arm,'Vent',20+i*5,14,2,10-2*math.abs(i),orange,0,8,21) end
     for i=0,1 do
         for _,j in {-1,1} do box(arm,'Jet',21+j*3,45+6*i,2,8,ice,0,8,-56*j) end
     end
     local heatTxt=txt(arm,'Heat',35,7,154,23,'',14,dim)
     local heatValue=txt(arm,'HeatValue',183,6,57,23,'',16,orange,right)
-    local heat=meter(arm,'HeatGauge',31,225,6,orange)
+    local heat,heatLayout=meter(arm,'HeatGauge',31,225,6,orange)
     local boostTxt=txt(arm,'Pressure',35,40,154,22,'',14,dim)
     local thrustValue=txt(arm,'ThrustValue',183,39,57,23,'',16,ice,right)
-    local boost=meter(arm,'ChargeGauge',63,225,7,ice)
+    local boost,boostLayout=meter(arm,'ChargeGauge',63,225,7,ice)
     local enemy=dock('Breaker',.5,.038,.5,0,312,51,true)
     local rival=txt(enemy,'ID',15,4,210,24,'',15,ink)
     rival.TextTruncate=Enum.TextTruncate.AtEnd
@@ -177,6 +186,35 @@ function Panel.new(player)
 		f.Size=UDim2.fromScale(.014,1);f.Position=UDim2.fromScale(i*.986,0);table.insert(flash,f)
 	end
 	local lastSize,damage,hold=nil,'',0
+    -- In the cockpit keep both roof plates clear. The two existing gauges
+    -- flank the 176-wide loadout strip with four units of breathing room.
+    local lastCompact
+    local function instruments(size,sc,compact)
+        local inset=.5-240*sc/math.max(1,size.X)
+        local width=compact and 148 or 255
+        local bottom=compact and .974 or .952
+        status.Position=UDim2.fromScale(compact and inset or .025,bottom)
+        arm.Position=UDim2.fromScale(compact and 1-inset or .975,bottom)
+        status.Size=UDim2.fromOffset(width,80)
+        arm.Size=status.Size
+        hullEdge.Size=UDim2.fromOffset(width,1)
+        powerEdge.Size=hullEdge.Size
+        local function field(label,y,h,x,w,narrow,span)
+            label.Position=UDim2.fromOffset(compact and narrow or x,y)
+            label.Size=UDim2.fromOffset(compact and span or w,h)
+        end
+        field(identity,7,24,38,139,36,40)
+        field(hull,4,29,176,64,76,61)
+        field(speed,50,23,15,105,10,59)
+        field(drive,50,23,107,133,70,68)
+        field(heatTxt,7,23,35,154,32,61)
+        field(heatValue,6,23,183,57,94,44)
+        field(boostTxt,40,23,35,154,32,61)
+        field(thrustValue,39,23,183,57,94,44)
+        hpLayout(compact)
+        heatLayout(compact)
+        boostLayout(compact)
+    end
 	local self={}
     local countdown=dock('Countdown',.5,.365,.5,.5,354,56,true)
     local call=txt(countdown,'Count',0,0,354,56,'',22,orange,center)
@@ -213,10 +251,13 @@ function Panel.new(player)
 	end
 	function self:update(g,d,first,lock,ready,paused,dt,aim,time,melee,changeTime,detailed)
 		local size=workspace.CurrentCamera.ViewportSize
-		if size~=lastSize then
+		local compact=first and not paused and not g.result
+		if size~=lastSize or compact~=lastCompact then
 			lastSize=size
+			lastCompact=compact
 			local sc=math.clamp(math.min(size.X/1040,size.Y/665),.4,1.33)
 			for _,v in scales do v.Scale=sc end
+			instruments(size,sc,compact)
 		end
 		local a,b=g.a,g.b
         if practice.Visible then
@@ -249,12 +290,12 @@ function Panel.new(player)
         heat(a.heat*.01,(a.hot or a.heat>=85) and red or orange);boost(a.energy*.01)
 		hull.Text=string.format('%04d',a.hp);eh.Text=string.format('%04d',b.hp)
         speed.Text=string.format('%.0f ST/s',math.sqrt(a.vx*a.vx+a.vz*a.vz))
-        drive.Text=a.guard and '가드' or a.punchCD>0 and string.format('M0%d   %.1f s',a.mid,a.punchCD) or ('M0'..a.mid..'   준비')
+        drive.Text=a.guard and '가드' or a.punchCD>0 and string.format(compact and 'M0%d %.1fs' or 'M0%d   %.1f s',a.mid,a.punchCD) or ('M0'..a.mid..(compact and ' 준비' or '   준비'))
         drive.TextColor3=a.guard and ice or dim
-        heatTxt.Text=a.hot and '과열   /   냉각 중' or '발열'
+        heatTxt.Text=a.hot and (compact and '과열 냉각' or '과열   /   냉각 중') or '발열'
         heatValue.Text=string.format('%d%%',a.heat)
         heatValue.TextColor3=(a.hot or a.heat>=85) and red or orange
-        boostTxt.Text=a.boostCD>0 and string.format('추력   /   %.1f s',a.boostCD) or '추력'
+        boostTxt.Text=a.boostCD>0 and string.format(compact and '추력 %.1fs' or '추력   /   %.1f s',a.boostCD) or '추력'
         thrustValue.Text=string.format('%d%%',a.energy)
 		mode.Text=(first and 'COCKPIT' or 'CHASE')..'    /    '..(not lock and 'MANUAL' or melee and 'TRACK' or g.assist and 'ASSIST +' or 'ASSIST')
         ping.Visible=g.pvp==true and g.ms~=nil
@@ -281,14 +322,14 @@ function Panel.new(player)
         weapon.Position=UDim2.fromOffset(0,top+5+4*switched)
         rounds.TextColor3=(g.ship and g.rounds and (tonumber(g.rounds:match('^(%d+) /')) or 96)<13) and orange or ice
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.4    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.5    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
 		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and (g.ship and '강타 경고' or '강타 경고  •  우클릭 가드') or (a.guard and '방어 중' or '')))
 		if critical and alert.Text=='' then alert.Text='장갑 위험' end
-        identity.Text=a.frame.code..'  /  '..a.frame.name
+        identity.Text=compact and a.frame.code or a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)
         
         enemy.Visible=not ready and not g.noTarget;status.Visible=not ready;arm.Visible=not ready

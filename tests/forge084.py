@@ -6,11 +6,11 @@ from pathlib import Path
 import numpy as np
 
 exec(Path('tests/check_place.py').read_text().split('sources,instances,current=inspect')[0])
-sources,_,current=inspect(place)
+sources,_,current=inspect(Path('dist/Mechfight-v0.8.4.rbxl').read_bytes())
 previous,_,old=inspect(Path('dist/Mechfight-v0.8.3.rbxl').read_bytes())
-for f in Path('src').glob('*.luau'):
-    body=f.read_bytes()
-    assert body in sources and body.replace(b'0.8.4',b'0.8.3') in previous, f
+for body in sources:
+    if body not in current.values():
+        assert body.replace(b'0.8.4',b'0.8.3') in previous
 assert old.keys()==current.keys()
 # Only skins, their simplified shells, the atlas rows, and version text may differ.
 prefixes=('L03_','','H09_','S14_')
@@ -24,7 +24,7 @@ for key,source in current.items():
     if key.startswith(b'Shell_'):
         assert b'C9BD99' not in source,key
 assert all(s[0]!='C9BD99' for parts in json.loads(Path('build/proxy.json').read_bytes()).values() for s in parts)
-print('PASS',len(changed),'revised meshes, unmodified Varken, controls, combat and cinematics')
+print('PASS v0.8.4 archive',len(changed),'revised meshes, unmodified Varken, controls, combat and cinematics')
 
 def raw(blob):
     return b64decode(json.loads(blob[7:]))
@@ -58,8 +58,10 @@ def check_print(key,slot,side):
     assert np.corrcoef(xyz[:,:,0].ravel(),u[face].ravel())[0,1]*side>.999,key
     assert np.corrcoef(xyz[:,:,1].ravel(),v[face].ravel())[0,1]<-.999,key
 
-for i,prefix in enumerate(prefixes):
-    check_print(prefix+'Hull',0,-1)
-    check_print(prefix+'ArmL',i+2,1)
-    check_print(prefix+'ArmR',i+2,-1)
+for current in (current,inspect(place)[2]):
+    paint=atlas(current)
+    for i,prefix in enumerate(prefixes):
+        check_print(prefix+'Hull',0,-1)
+        check_print(prefix+'ArmL',i+2,1)
+        check_print(prefix+'ArmR',i+2,-1)
 print('PASS 4 chest marks, 8 shoulder numbers with correct facing and upright UVs, preserved optics')

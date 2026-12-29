@@ -59,7 +59,21 @@ for _,size in {{854,480},{960,720},{1366,768},{1704,700},{1920,1080},{2560,1440}
     g2.hideMark=true;px=.64;pass();assert(not element('PilotTarget').Visible)
     g2.hideMark=false
     local scale=math.clamp(math.min(size[1]/1040,size[2]/665),.4,1.33)
+    local left,right=element('Foundry'),element('Power')
+    local function checkCluster()
+        assert(math.abs((.5-left.Position.x)*size[1]-240*scale)<.001)
+        assert(math.abs((right.Position.x-.5)*size[1]-240*scale)<.001)
+        assert(left.Position.y==.974 and right.Position.y==.974)
+        assert(left.Position.x*size[1]+148*scale<size[1]*.5-88*scale)
+    end
+    checkCluster()
+    ui:update(g2,31,false,false,false,false,.016,false,6,false,2,'MESH + PBR + N')
+    assert(left.Position.x==.025 and right.Position.x==.975)
+    ui:update(g2,31,true,false,false,true,.016,false,6,false,2,'MESH + PBR + N')
+    assert(left.Position.y==.952 and right.Position.y==.952)
+    pass()
+    checkCluster()
     assert(size[1]*.025+255*scale<size[1]*.5-88*scale)
     assert(size[2]*.625+119*scale<size[2]*.98-39*scale)
 end
-print('PASS 6 HUD sizes, reticle keep-out, guide priority and round card clearances')
+print('PASS 6 HUD sizes, cockpit instruments, view changes, reticle keep-out, guides and pause')

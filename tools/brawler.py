@@ -62,6 +62,7 @@ for m,col in enumerate(colors):
                      (113,76,129),(156,55,122),(163,7,134),(174,96,119)])
 exec((root/'tools/enamel083.py').read_text())
 exec((root/'tools/forge_marks.py').read_text())
+exec((root/'tools/armory_paint.py').read_text())
 idx=np.vstack([np.hstack(tiles[i:i+4]) for i in (0,4)])
 palette=np.array(palette,dtype='uint8')
 channels=np.array(channels,dtype='uint8')
@@ -114,7 +115,10 @@ def add(mesh,m,c,R,size,cyl=False):
     for f in mesh.faces:f.material_index=m
     parts[limb].append(mesh)
     proxy[limb].append([colors[m],list(c),list(size),[a for row in R for a in row],cyl,m==amber])
+forge_budget=False
 def box(m,c,s,b=.05,r=(0,0,0),taper=1,shift=0):
+    # Thin metal shims, tread and recessed vent fins need no all-edge bevel.
+    if forge_budget and b and (b<=.027 or (min(s)<.2 and max(s)<.52)):b=0
     mesh=bmesh.new();bmesh.ops.create_cube(mesh,size=1)
     for v in mesh.verts:
         v.co=V([a*d for a,d in zip(v.co,s)])
@@ -122,6 +126,8 @@ def box(m,c,s,b=.05,r=(0,0,0),taper=1,shift=0):
     if b:bmesh.ops.bevel(mesh,geom=list(mesh.edges),offset=min(b,min(s)*.40),segments=1,affect='EDGES',clamp_overlap=True)
     add(mesh,m,c,Euler(tuple(map(radians,r)),'ZYX').to_matrix(),s)
 def rod(m,a,b,d,n=10):
+    if forge_budget:
+        n=min(n,6 if d<.27 else 8 if d<.58 else 12 if d<1.31 else 18 if d<1.9 else 24)
     a,b=V(a),V(b);L=(b-a).length
     mesh=bmesh.new();bmesh.ops.create_cone(mesh,cap_ends=True,segments=n,radius1=d*.5,radius2=d*.5,depth=L)
     mesh.transform(Matrix.Rotation(pi/2,4,'Y'))
@@ -259,10 +265,12 @@ box(steel,(-1.35,-.39,-.66),(.96,1.43,1.56),.21,(0,0,-32))
 baseParts=parts;baseOrigins=origins;baseProxy=proxy
 body=list(baseParts)[:10]
 exec((root/'tools/modules04.py').read_text())
+exec((root/'tools/trim_rigid.py').read_text())
 def emit_parts(code,name_for):
     objects=[]
     total=0
     for limb,meshes in parts.items():
+        if code in FLEET:trim_rigid(meshes)
         coords=[];faces=[];uv=[]
         for mesh in meshes:
             mesh.verts.index_update();mesh.normal_update()
@@ -282,6 +290,14 @@ def emit_parts(code,name_for):
                     tx,ty=.031+.938*x,.031+.938*(1-y)
                     slot=m
                     if m==amber:tx=.073+x*.014 if code.startswith("VK") and (code!="VKShip" or limb=="Marine") else .017+x*.03
+                    elif m in plates:
+                        # Read from the cockpit along -Z, or from the rear of a housing.
+                        slot=ivory
+                        x0,y0,bw,bh=plates[m]
+                        tx=(x0+4+x*(bw-8))/256
+                        ty=(y0+3+(y if axis==1 else 1-y)*(bh-6))/256
+                    elif m==ivory:
+                        tx=(7+25*x)/256
                     elif m in badges:
                         # +Z is the rear of the mech. Keep stencils legible from both cameras.
                         slot=amber
@@ -339,6 +355,7 @@ def emit_parts(code,name_for):
     return objects,total
 exec((root/'tools/metalwork.py').read_text())
 exec((root/'tools/forge_armor.py').read_text())
+exec((root/'tools/armory.py').read_text())
 exec((root/'tools/varken.py').read_text())
 bpy.context.preferences.filepaths.save_version=0
 if '--ship' in sys.argv:
@@ -363,6 +380,7 @@ if '--dock' in sys.argv:
     print('Blender dock assets',count)
     sys.exit(0)
 stats={}
+forge_budget=True
 def prefix(n):
     pre=('M0'+str(mid) if n in ('Drive','Ram') else 'R0'+str(rid) if n in ('Gun','Rotor') else code)
     return n if pre in ('D07','M01','R01') else pre+'_'+n
@@ -375,7 +393,7 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
     if code!='L03':
         for mesh in parts['Hull'][fan_at:fan_end]:mesh.free()
         del parts['Hull'][fan_at:fan_end]
-    forge(code);weapon_finish(mid,rid)
+    forge(code);arsenal(mid,rid)
     tool_armor(code,mid)
     proxy=fallback
     objects,total=emit_parts(code,prefix)
@@ -408,11 +426,12 @@ for column,(code,mid,rid) in enumerate([('L03',3,2),('D07',1,1),('H09',2,3),('S1
             module('Shell_'+prefix(n),'{'+','.join(rows)+'}')
 bpy.context.preferences.filepaths.save_version=0
 bpy.ops.object.select_all(action='DESELECT')
-bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.8.4.blend'),compress=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(build/'Mechfight-v0.8.5.blend'),compress=True)
+forge_budget=False
 imperial_library()
 # Render from the saved libraries so exporting the new build can never
 # overwrite previews for an archived game version.
 if '--no-render' not in sys.argv:
-    for file in ['Mechfight-v0.8.4.blend']:
+    for file in ['Mechfight-v0.8.5.blend']:
         bpy.ops.wm.open_mainfile(filepath=str(build/file))
-        exec((root/'tools/preview084.py').read_text(),{})
+        exec((root/'tools/preview085.py').read_text(),{})

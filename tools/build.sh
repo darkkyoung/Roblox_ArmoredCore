@@ -3,8 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 mkdir -p dist build
 export PATH="$PWD/bin:$PATH"
+export OPENBLAS_NUM_THREADS=1
 blender -b -t 7 --python-exit-code 1 -P tools/brawler.py -- --no-render
-blender -b build/Mechfight-v0.8.4.blend --python-exit-code 1 -P tests/blend04.py
+blender -b build/Mechfight-v0.8.5.blend --python-exit-code 1 -P tests/blend04.py
 python3 tools/foundry.py
 blender -b -t 7 --python-exit-code 1 -P tools/brawler.py -- --dock
 blender -b build/FoundryDock.blend --python-exit-code 1 -P tests/dock05.py
@@ -23,13 +24,14 @@ luau tests/balance.luau
 luau tests/duel06.luau
 python3 tests/global07.py
 luau build/global07.luau
-rojo build -o dist/Mechfight-v0.8.4.rbxl
+rojo build -o dist/Mechfight-v0.8.5.rbxl
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
 luau tests/aim081.luau
 python3 tests/asset.py
 python3 tests/visual083.py
 python3 tests/forge084.py
+python3 tests/armory085.py
 luau tests/arsenal.luau
 python3 tests/smoke.py
 luau build/show.luau

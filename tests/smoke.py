@@ -13,7 +13,7 @@ foundry=next(i for i in xml.findall('.//Item') if name(i)=='Foundry')
 sockets=next(i for i in xml.findall('.//Item') if name(i)=='Sockets')
 s+="local showroom=obj('FoundryDock',{"+simple(sockets)+"})\n"
 s+="workspace.WaitForChild=function(_,key)if key=='FoundryDock' then return showroom end;return "+simple(foundry)+" end\n" 
-s+='local modules={}\nlocal require=function(s)return modules[s]end\n'
+s+='local modules={}\nlocal meshReads={}\nlocal require=function(s) meshReads[s]=(meshReads[s] or 0)+1;return modules[s] end\n'
 s+=Path('tests/mesh_stubs.luau').read_text()
 for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:name(o)!='BalanceConfig'):
  n=name(mod)
@@ -37,7 +37,7 @@ else
  if mode=='import' then
   assert(objects==0 and #images==0)
  else
-  assert(peak==1 and objects==14 and triangles==24488 and baked+locked==14)
+  assert(peak==1 and objects==14 and triangles==19434 and baked+locked==14)
   assert(locked==(mode=='fixed' and 14 or 0))
   assert(live==(colorOnly and 1 or (normals and 4 or 3)))
   local compact=mode=='budget' or mode=='low' or mode=='color'
@@ -152,6 +152,10 @@ if mode=='mock' then
   end
  end
  assert(objects==61 and peak==1 and live==5)
+ for _,key in {'Hull','ArmL','Drive','Ram','Gun','Rotor','M03_Ram','R04_Rotor'} do
+    assert(meshReads[key]==1,key..' read count '..tostring(meshReads[key]))
+ end
+ print('PASS cached parts retain bounds across all refits without repeated mesh reads')
  print('PASS 64 unique combinations, refit, preview, attack and cameras; meshes',objects,'atlas maps',live)
  click('Tab4');click('Paint13');click('Paint25')
  assert(dock.draft[4]==3 and dock.draft[5]==5 and detailed=='MESH + PBR + N' and live==6)

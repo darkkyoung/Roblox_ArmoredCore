@@ -28,7 +28,12 @@ def rim(m,c,r,ri,depth,axis=2,n=20,bevel=.025):
     rings=[]
     dia=depth/2
     bevel=min(bevel,(r-ri)*.4,depth*.42)
-    for radius,d in [(ri,-dia),(r-bevel,-dia),(r,-dia+bevel),(r,dia-bevel),(r-bevel,dia),(ri,dia)]:
+    profile=[(ri,-dia),(r-bevel,-dia),(r,-dia+bevel),(r,dia-bevel),(r-bevel,dia),(ri,dia)]
+    if forge_budget:
+        # Keep the silhouette and outer chamfer on larger, visible castings.
+        n=min(n,10 if r<.39 else 12 if r<.63 else 18 if r<.9 else 24)
+        profile=[(ri,-dia),(r,-dia),(r,dia),(ri,dia)] if r<.83 or depth<=.08 else [profile[0],(r,-dia),*profile[3:]]
+    for radius,d in profile:
         loop=[]
         for j in range(n):
             p=V(c);p[axis]+=d
@@ -46,6 +51,7 @@ def stamp(m,outline,z1,z2,edge=.055):
     skin_loops(m,loops)
 
 def hose(m,a,b,c,d,r=.068,steps=8,n=6):
+    if forge_budget and r<=.08:steps=min(steps,6);n=min(n,5)
     a,b,c,d=map(V,(a,b,c,d))
     normal=None;loops=[]
     for j in range(steps+1):
@@ -180,72 +186,3 @@ def forge(code):
         for j in [-1,1]:
             box(ivory,(j*.69*wid,.09,1.759*dep),(.31,.154,.069),0)
             for i in range(4):box(steel,(1.32*j*wid,-.654,(i*.77-1.48)*dep),(.175,.365,.39),.052)
-
-def weapon_finish(mid,rid):
-    select('Drive')
-    for a in (-1,1):
-        hose(rubber,(a*.91,1.12,-.16),(a*1.6,2.01,-.71),(a*1.46,1.51,-2.62),(a*.77,.66,-3.24),.113)
-        rod(steel,(a*.93,1.3,-.15),(a*1.095,1.5,-.54),.326,8)
-        cyl(chrome,(a*.64,1.631,-1.34),.14,.11,1,6)
-    rim(steel,(0,0,-3.35),1.02,.78,.25,2,16)
-    box(black,(0,1.626,-1.225),(.86,.102,1.18),.039)
-    for j in range(4):box(chrome,(0,1.679,-1.589+j*.24),(.6,.054,.1),0)
-    select('Ram')
-    if mid==1:
-        for i in range(4):
-            x=(i-1.5)*.707
-            box(black,(x,.16,-2.025),(.465,1.2,.15),.055)
-            for y in [-.19,.16,.51]:box(chrome,(x,y,-2.115),(.416,.154,.065),0)
-        rim(black,(0,0,1.61),.83,.54,.26,2,12)
-    elif mid==2:
-        for a in (-1,1):
-            rim(chrome,(a*1.941,.14,-.43),.652,.484,.17,0,14)
-            cyl(black,(a*2.04,.14,-.43),.71,.095,0,6)
-            for k in range(-2,3):box(steel,(k*.69,a*2.058,-.43),(.465,.214,2.41),.059)
-    elif mid==3:
-        for a in (-1,1):
-            rim(steel,(a*.323,0,0),1.29,1.15,.12,0,20)
-            for i in range(8):
-                t=i*pi/4
-                cyl(chrome,(a*.398,.76*sin(t),.76*cos(t)),.16,.085,0,6)
-                cyl(black,(a*.248,1.495*sin(t),1.495*cos(t)),.24,.055,0,8)
-    else:
-        for a in (-1,1):
-            cyl(black,(a*.99,0,-1.61),.583,.29,2,10)
-            rod(steel,(a*.86,.88,1.69),(a*1.03,.94,-1.57),.2,8)
-    select('Gun')
-    for a in (-1,1):
-        # Belt links and two distinct feed boxes visible from the cockpit.
-        box(black,(a*1.26,.2,-1.08),(.46,1.12,2.29),.13)
-        for i in range(6):
-            cyl(steel,(a*1.49,.21,-1.88+.316*i),.224,.78,1,8)
-            cyl(oxide,(a*1.49,.52,-1.88+.316*i),.235,.23,1,8)
-        rod(chrome,(a*.762,1.53,-.23),(a*.758,1.53,-2.73),.099,6)
-    select('Rotor')
-    if rid==1:
-        for j in range(6):
-            x,y=.624*sin(j*pi/3),.624*cos(j*pi/3)
-            rim(steel,(x,y,-4.232),.256,.17,.124,2,10,.015)
-            cyl(oxide,(x,y,-3.191),.486,.277,2,8)
-        rim(chrome,(0,0,-.4),1.042,.89,.21,2,16)
-        for j in range(10):
-            a=j*2*pi/10
-            cyl(steel,(.968*sin(a),.968*cos(a),-2.54),.173,.3,2,6)
-    elif rid==2:
-        rim(chrome,(0,0,-4.611),.834,.585,.26,2,12)
-        rim(steel,(0,0,-4.638),.506,.396,.146,2,12)
-        for a in [-1,1]:
-            for j in range(6):box(steel,(a*1.041,.16,-3.033+j*.46),(.24,1.24,.14),.037,(15,0,0))
-    elif rid==3:
-        for a in [-1,1]:
-            rim(black,(a*.82,0,-3.576),.74,.552,.32,2,12)
-            rim(chrome,(a*.82,0,-3.71),.637,.529,.124,2,12)
-            cyl(steel,(a*1.39,-.99,-1.49),.49,2.78,2)
-            for j in range(3):box(steel,(a*1.3,1.1,-2+j*.61),(.524,.22,.34),.074)
-    else:
-        for x in (-.72,.72):
-            for y in (-.71,.71):
-                rim(steel,(x,y,-3.154),.621,.501,.212,2,12)
-                cyl(oxide,(x,y,-3.22),.83,.146,2,12)
-                cyl(chrome,(x,y,-3.304),.55,.071,2,10)
-        for a in [-1,1]:box(black,(a*1.562,.31,-1.24),(.324,1.78,2.49),.116)

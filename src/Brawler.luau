@@ -357,7 +357,7 @@ local function prepare(model,staged,a,paint,accent)
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.8.4 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.8.5 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -367,13 +367,19 @@ local function prepare(model,staged,a,paint,accent)
 	local counts={static=0,fixed=0}
 	for _,limb in limbs do
 		local key=keyFor(limb.Name,a)
-        local b,offset,size=geometry(limb,a)
-        local ok,part
-        if library[key] then
-            ok,part=true,library[key]:Clone()
+        -- A cached static part also owns its registration and bounds.
+        -- Refit, rematch and display copies never decode that mesh again.
+        local entry=library[key]
+        local ok,part,offset,size
+        if entry then
+            ok,part,offset,size=true,entry.part:Clone(),entry.offset,entry.size
         else
+            local b
+            b,offset,size=geometry(limb,a)
             ok,part=pcall(segment,api,b,counts)
-            if ok and counts.fixed==0 then library[key]=part:Clone() end
+            if ok and counts.fixed==0 then
+                library[key]={part=part:Clone(),offset=offset,size=size}
+            end
         end
 		if not ok then error(limb.Name..' | '..tostring(part),0) end
 		staged[limb]=part
@@ -382,7 +388,7 @@ local function prepare(model,staged,a,paint,accent)
     end
     local painted,normal,w=skin(api,staged)
     if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent,a.variant and 'Varken' or a.id) end
-	print(('MECHFIGHT 0.8.4 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+	print(('MECHFIGHT 0.8.5 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
@@ -411,7 +417,7 @@ function Brawler.install(model,a,paint,accent)
 	local ok,style=pcall(prepare,model,staged,a,paint,accent)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.8.4 | BASIC',style)
+		warn('MECHFIGHT 0.8.5 | BASIC',style)
         if a then
             local proxy=table.clone(a)
             proxy.variant=nil
