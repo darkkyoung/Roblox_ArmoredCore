@@ -469,6 +469,19 @@ function Deck.build(D,s,loader,template,small)
             end
             o.hatches[k]={m=m,cf=m:GetPivot(),lift=b.open and 1 or 0}
         end
+        -- A low safety rail separates the defenders from the pilot.
+        o.barricade=group(o.root,'Cargo lock')
+        for i=-2,2 do
+            box(o.barricade,'Bollard',at(i*7.5,1.46,446),7.31,2.92,2.35,dark)
+            box(o.barricade,'Stripe',at(i*7.5,2.62,444.78),6.93,.34,.17,amber,true)
+        end
+        o.barrierBase=o.barricade:GetPivot()
+        o.serviceRail=group(o.root,'Repair lock')
+        for i=-2,2 do
+            box(o.serviceRail,'Stop',at(20,2,160+i*7.7),1,4,7.5,iron)
+            box(o.serviceRail,'Stripe',at(19.41,3.66,160+i*7.7),.21,.47,7.5,'FF9932',true)
+        end
+        o.serviceBase=o.serviceRail:GetPivot()
         -- Smoke emerges from ripped insulation and broken equipment,
         -- never from empty walk lanes. Floor gouges are shallow and inert.
         for i,p in {{-8,117},{11,155},{77,226},{-7,455},{-27,45},{26,76},{58,630},{-12,710},{-23,4},{72,334},{-73,528}} do
@@ -671,6 +684,13 @@ function Deck.loot(o,p)
         end
     end
     box(m,'Latch',cf*C(0,2.38,0),1.221,.125,.33,c,true)
+    for _,piece in m:GetChildren() do
+        if piece:IsA('BasePart') then
+            piece.Size*=1.48
+            local foot=V(p.x,0,p.z)
+            piece.CFrame=C(foot+(piece.Position-foot)*1.48)*piece.CFrame.Rotation
+        end
+    end
     return m
 end
 function Deck.soldier(o)
@@ -744,6 +764,152 @@ function Deck.trooper(body,m,age)
         local p=body[side<0 and 'LegL' or 'LegR']
         local offset=p:IsA('MeshPart') and p:GetAttribute('SocketOffset') or V(0,0,0)
         p.CFrame=cf*C(.64*side,2,0)*A(side*run*.69*math.sin(phase),0,0)*C(0,-1,0)*C(offset)
+    end
+end
+-- Local-only reusable geometry. One silhouette per pile and one arc for our pilot.
+local function scatter(parent)
+    local m=group(parent,'Scrap')
+    local core=box(m,'Beam',C(),3.66,1.54,2.43,iron)
+    m.PrimaryPart=core
+    for _,side in {-1,1} do
+        box(m,'Rib',C(side*1.32,0,0),.34,1.95,2.82,steel)
+        box(m,'Cut',C(side*1.83,0,0),.075,.88,1.93,dark)
+        box(m,'Index',C(side*.57,.83,.1),.52,.14,1.84,amber)
+    end
+    box(m,'Flange',C(0,-.88,0),3.92,.29,2.59,'363F46')
+    return m
+end
+function Deck.throwView(root)
+    local groupFX=group(root,'ThrowGuide')
+    local piles,dots,origin={},{},{}
+    local outline=Instance.new('Highlight')
+    outline.FillTransparency=.89;outline.FillColor=color('FFE153');outline.OutlineColor=outline.FillColor
+    outline.DepthMode=Enum.HighlightDepthMode.Occluded;outline.Enabled=false;outline.Parent=groupFX
+    local function dot(i,cf,w,d,c)
+        local f=dots[i]
+        if not f then
+            f=box(groupFX,'Trajectory',cf,w,.118,d,c,true)
+            f.CastShadow=false;dots[i]=f
+        end
+        f.CFrame=cf;f.Transparency=.12
+    end
+    local function paint(Net,motor,g,rigs,first,preview)
+        local pick=not g.a.carry and Net.pick(motor,g,g.a)
+        g.pick=pick
+        outline.Enabled=false
+        for i,r in g.scrap or {} do
+            if not piles[i] then piles[i]=scatter(groupFX) end
+            local m=piles[i]
+            if r.owner then
+                local rig=rigs[r.owner]
+                local a=r.owner==1 and g.a or g.b
+                local pt=rig.fist or V(a.x,7,a.z)
+                local target=C(pt)*A(0,-a.yaw,0)*C(-.44,.88,-.96)
+                local t=math.clamp((g.time-r.lift)/.18,0,1)
+                local pose=C(r.x,1.14,r.z):Lerp(target,t)
+                origin[i]=pose.Position
+                m:PivotTo(pose*A(.13,.23,.16))
+            elseif r.arc then
+                local p=r.arc
+                local phase=math.min(p.limit,p.age/p.duration)
+                local pt=V(Net.point(p,phase))
+                if origin[i] then
+                    pt+=(origin[i]-V(p.x,8.4,p.z))*math.max(0,1-3.2*phase/math.max(.01,p.limit))
+                end
+                m:PivotTo(C(pt)*A(p.age*9,0,p.age*6))
+            elseif g.time>=(r.ready or 0) then
+                origin[i]=nil
+                m:PivotTo(C(r.x,1.04,r.z)*A(0,i*.62,0))
+                if pick==i or (g.ship and g.ammoCount==0 and not g.a.carry and not pick and g.nearest==i) then
+                    outline.Adornee=m;outline.Enabled=true
+                end
+            else m:PivotTo(C(0,-120,0)) end
+        end
+        for i=#(g.scrap or {})+1,#piles do piles[i]:PivotTo(C(0,-120,0)) end
+        if not g.a.carry then
+            for _,f in dots do f.Transparency=1 end
+            return
+        end
+        local r=Net.path(motor,preview or g.a,g.ship)
+        for i=1,16 do
+            local t=r.limit*i/17
+            local point=V(Net.point(r,t))
+            local extra=math.max(0,1-i*3.2/17)
+            if origin[g.a.carry] then point+=(origin[g.a.carry]-V(r.x,8.4,r.z))*extra end
+            dot(i,C(point),.29,.29,'FFE062')
+        end
+        local endPt=V(Net.point(r,r.limit))
+        local block=r.limit<.999
+        local base=C(endPt)*A(0,-g.a.yaw,0)*A(block and math.pi/2 or 0,0,0)
+        for i=1,18 do
+            dot(16+i,base*A(0,i*math.pi/9,0)*C(0,block and 0 or -1.08,block and 2 or 4.4),block and .55 or 1.17,.19,block and 'FF6339' or 'FFCF36')
+        end
+    end
+    return {paint=paint,close=function()groupFX:Destroy() end}
+end
+-- Camera ornaments are often CanQuery=false. Index them once by position
+-- and test the actual optical path against expanded oriented boxes.
+function Deck.sight(root)
+    local cells,hidden={},{}
+    local function cell(x,z)return x*10000+z end
+    local function index(p)
+        if not p:IsA('BasePart') or (p.Transparency or 0)>=1 or p.Position.Y<8 then return end
+        local size=p.Size
+        local radius=size.Magnitude*.5+2
+        if radius>205 then return end
+        local pos=p.Position
+        local item={part=p,half=size*.5+V(1.16,1.16,1.16)}
+        for x=math.floor((pos.X-radius)/24),math.floor((pos.X+radius)/24) do
+            for z=math.floor((pos.Z-radius)/24),math.floor((pos.Z+radius)/24) do
+                local k=cell(x,z)
+                cells[k]=cells[k] or {};table.insert(cells[k],item)
+            end
+        end
+    end
+    for _,obj in root:GetChildren() do
+        if obj.Name~='Foundry07' and obj.Name~='Breaker12' and obj.Name~='Cover' then
+            if obj:IsA('BasePart') then index(obj) end
+            for _,p in obj:GetDescendants() do index(p) end
+        end
+    end
+    local function axis(q,d,r,lo,hi)
+        if math.abs(d)<.0001 then return math.abs(q)<=r and lo or 2,hi end
+        local a,b=(-r-q)/d,(r-q)/d
+        return math.max(lo,math.min(a,b)),math.min(hi,math.max(a,b))
+    end
+    local frame=0
+    return function(eye,target)
+        frame+=1
+        if eye then
+            local diff=target-eye
+            for j=0,3 do
+                local point=eye+diff*(j/3)
+                local bucket=cells[cell(math.floor(point.X/24),math.floor(point.Z/24))]
+                if not bucket then continue end
+                for _,item in bucket do
+                    if item.check==frame then continue end
+                    item.check=frame
+                    local p=item.part
+                    if not p.Parent then continue end
+                    local cf=p.CFrame
+                    local q,d=cf:VectorToObjectSpace(eye-cf.Position),cf:VectorToObjectSpace(diff)
+                    local r=item.half
+                    local lo,hi=axis(q.Y,d.Y,r.Y,0,1)
+                    if lo<=hi then lo,hi=axis(q.X,d.X,r.X,lo,hi) end
+                    if lo<=hi then lo,hi=axis(q.Z,d.Z,r.Z,lo,hi) end
+                    if lo<=hi then
+                        if not hidden[p] then item.old=p.LocalTransparencyModifier or 0;hidden[p]=item end
+                        item.hit=frame;p.LocalTransparencyModifier=1
+                    end
+                end
+            end
+        end
+        for p,item in hidden do
+            if item.hit~=frame then
+                if p.Parent then p.LocalTransparencyModifier=item.old end
+                hidden[p]=nil
+            end
+        end
     end
 end
 return Deck

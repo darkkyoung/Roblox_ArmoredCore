@@ -217,6 +217,7 @@ function P.start(h,cp)
     local D=require(RS.Distress)
     local M=require(RS.ShipMotor)
     local Deck=require(RS.CargoDeck)
+    local Net=require(RS.DuelNet)
     local Board=require(RS.Boarding)
     local Dir=require(RS.Direction)
     local Flight=require(RS.Flight)
@@ -224,6 +225,8 @@ function P.start(h,cp)
     local s=D.start(M,cp)
     local g,a=s.g,s.g.a
     local deck=Deck.build(D,s,h.loader,h.template)
+    local sight=Deck.sight(deck.root)
+    local debrisView=Deck.throwView(deck.root)
     local gui=uiFor(h.player)
     local show=gui.show
     local Input=h.input
@@ -236,7 +239,7 @@ function P.start(h,cp)
     local foot=V(0,0,D.z(8))
     local pilot,board,voice,escape
     local footYaw,footPitch,limp=0,0,0
-    local booted,seenView,walked,swapped=nil,false,false,false
+    local booted,seenView,walked=nil,false,false
     local pickupTime,refitTime,changed=-100,-100,-1
     local skip=false
     local report,reportAge
@@ -284,7 +287,7 @@ function P.start(h,cp)
         t=0;stage=name;table.clear(keys)
         rigs[1]:cockpit(name=='play' and first)
         lag=0
-        if name~='play' then Deck.clearView(deck,cam.CFrame.Position,a,false);pitch=0;a.pitch=0;Board.inset(nil) end
+        if name~='play' then sight();Deck.clearView(deck,cam.CFrame.Position,a,false);pitch=0;a.pitch=0;Board.inset(nil) end
         if name=='foot' then gui.shade.BackgroundTransparency=1;blur.Size=0 end
     end
     local function shot(at,focus,fov,bump)
@@ -296,25 +299,20 @@ function P.start(h,cp)
             if models[b.id] then continue end
             if b.infantry then
                 models[b.id]=Deck.soldier(deck)
+                local bar=Instance.new('BillboardGui')
+                bar.Adornee=models[b.id].PrimaryPart;bar.StudsOffsetWorldSpace=V(0,6.7,0)
+                bar.Size=UDim2.fromOffset(38,4);bar.AlwaysOnTop=false;bar.MaxDistance=108;bar.Parent=models[b.id]
+                local bg=Instance.new('Frame');bg.Size=UDim2.fromScale(1,1);bg.BackgroundColor3=Color3.fromHex('201B1B')
+                bg.BorderSizePixel=0;bg.Parent=bar
+                b.bar=Instance.new('Frame');b.bar.BackgroundColor3=Color3.fromHex('FF7959');b.bar.BorderSizePixel=0;b.bar.Parent=bg
             else
                 local m=(b.kind=='light' and h.scout or b.kind=='boss' and h.chief or h.enemy):Clone()
                 m.Parent=deck.root;models[b.id]=m;rigs[b.id]=h.Rig.new(m,false)
             end
         end
     end
-    local launcherOn=false
     local function draw(dt)
         load()
-        local active=s.bonus>0 and s.phase~='exit'
-        if active~=launcherOn and h.launcher then
-            launcherOn=active
-            local old=rigs[1]
-            hero:Destroy()
-            hero=(active and h.launcher or h.template):Clone();hero.Parent=deck.root
-            models[1]=hero;rigs[1]=h.Rig.new(hero,false)
-            rigs[1].feet=old.feet;rigs[1].guard=old.guard
-            rigs[1]:cockpit(stage=='play' and first)
-        end
         if stage=='intro' then
             local f=Dir.ease((t-1.09)/2.52)
             local chief=s.chief
@@ -347,34 +345,22 @@ function P.start(h,cp)
                 n:PivotTo(cf*C(side*slide*6,slide*.8,-reach-(i==2 and 4*unit(a.punch/.25)*unit((.55-a.punch)/.15) or 0)))
             end
         end
-        if s.pickup then
-            if melee then swapped=false;refitTime=g.time end
-            gui.award(s.pickup,hero,s.bonus);pickupTime=g.time;s.pickup=nil
-        end
         for _,m in s.actors do
             local r=rigs[m.id]
             local age=m.down and g.time-m.down or 0
-            if m.bay or m.lift then
-                local port=m.bay and deck.bays[m.bay] or deck.pads[m.lift]
-                if not m.arrival and not m.entered then m.entered=g.time end
-                local elapsed=m.arrival or (2.2+g.time-m.entered)
-                port.light.Brightness=elapsed>0 and elapsed<2.2 and (2+math.sin(elapsed*18)) or .18
-                if m.bay then
-                    local open=unit(elapsed/.65)*unit((3-elapsed)/.8)
-                    port.door:PivotTo(port.closed+V(0,open*19,0))
-                elseif m.arrival then
-                    local shift=unit(elapsed/.65)*8
-                    for side,leaf in port.leaves do leaf.CFrame=port.cf*C(side*(4+shift),-.13,0) end
-                    port.plate.CFrame=port.cf*C(0,m.rise-.19,0)
-                    if elapsed<.65 and dt>0 and elapsed%.09<dt then h.sparks(port.cf.Position,4,h.orange,13) end
-                else port.plate.CFrame=port.cf*C(0,-.19,0) end
-                if elapsed>0 and not m.warned then
-                    m.warned=true;h.play('ring',.37,.77);h.play('servo',.52,.71)
-                end
-                if m.arrival and r then r.feet={} end
-            end
+            if m.retired then continue end
             if r then r:draw(m,dt,age,false)
-            else Deck.trooper(models[m.id],m,age) end
+            else
+                Deck.trooper(models[m.id],m,age)
+                m.bar.Parent.Parent.Enabled=not m.arrival and m.hp>0
+                m.bar.Size=UDim2.fromScale(unit(m.hp/m.maxHp),1)
+            end
+            if m.down and age>1.1 and not m.retired then
+                for _,p in models[m.id]:GetDescendants() do
+                    if p:IsA('BasePart') then p.LocalTransparencyModifier=unit((age-1.1)/.95) end
+                end
+                if age>2.05 then m.retired=true;models[m.id].Parent=nil end
+            end
             if m.down and age<3.1 then Deck.burn(deck,m,models[m.id],age,h) end
         end
         for _,item in s.loot do
@@ -442,13 +428,15 @@ function P.start(h,cp)
             if k~=({claw='fire',guard='guard',track=K.Q,dash='dash'})[w] then return end
             s.wait=nil
             if w=='track' then tracking=true;return end
-            if w=='dash' then keys.guard=nil end
+            if w=='dash' then keys.guard=nil;keys.evade=true end
+            if w=='guard' then s.guardUntil=g.time+.21 end
         end
         if k==K.F and s.phase~='cargo' then
-            melee=not melee;swapped=true;changed=g.time;keys.fire=nil;keys.tap=nil;a.queued=0
+            melee=not melee;changed=g.time;keys.fire=nil;keys.tap=nil;a.queued=0
             h.play('servo',.22,melee and .76 or 1.24)
         elseif k==K.V then first=not first;seenView=true;rigs[1]:cockpit(first)
-        elseif k==K.Q then tracking=not tracking
+        elseif k==K.E and g.scrap then keys.grab=true
+        elseif k==K.Q and (not s.lessons or s.lessons.track) then tracking=not tracking
         elseif k=='dash' then keys.boost=true
         elseif k=='fire' and not keys.guard then keys.tap=true;keys.fire=true
         elseif k=='guard' then keys.guard=true;keys.tap=nil;a.queued=0
@@ -480,7 +468,7 @@ function P.start(h,cp)
         end
         if stage~='play' or s.wait or s.dead then return end
         local target=s:target()
-        local lock=target and tracking and melee and s.phase~='cargo' and M.relative(a,target)<66 and M.trace(a.x,a.z,target.x-a.x,target.z-a.z,0)==1
+        local lock=target and not a.carry and tracking and melee and s.phase~='cargo' and M.relative(a,target)<66 and M.trace(a.x,a.z,target.x-a.x,target.z-a.z,0)==1
         local delta=Input:GetMouseDelta()
         pitch=M.elevate(pitch,delta.Y)
         if not lock then
@@ -490,13 +478,14 @@ function P.start(h,cp)
         while lag>=M.dt do
             lag-=M.dt
             if lock then yaw=M.follow(a,target,M.dt) end
-            local u={x=x,z=y,yaw=yaw,pitch=pitch,guard=keys.guard,dash=keys.boost,tracking=tracking,
+            local u={x=keys.evade and (x==0 and 1 or x) or x,z=keys.evade and 0 or y,grab=keys.grab,
+                yaw=yaw,pitch=pitch,guard=keys.guard or g.time<(s.guardUntil or 0),dash=keys.boost,tracking=tracking,
                 fire=not melee and (keys.tap or keys.fire) and not keys.guard,punch=melee and keys.tap}
             local live=g.stop<=0
             s:tick(u)
-            if live then keys.tap=nil;keys.boost=nil end
+            if live then keys.evade=nil;keys.grab=nil;keys.tap=nil;keys.boost=nil end
             if (x~=0 or y~=0) and a.walk>1.5 then walked=true end
-            if s.phase=='cargo' and not s.debris.open and a.z<D.z(94) and a.punchCD<=0 and a.dash<=0 and not s.clawShown then
+            if s.phase=='cargo' and not s.debris.open and math.cos(a.yaw)>.2 and a.pitch<.28 and a.z<D.z(94) and a.punchCD<=0 and a.dash<=0 and not s.clawShown then
                 s.clawShown=true;s.wait='claw';a.vx=0;a.vz=0
             end
             if s.cut then
@@ -505,7 +494,7 @@ function P.start(h,cp)
                     for _,m in s.actors do if m.hp>0 then m.hp=0;m.down=g.time end end
                     a.x=0;a.z=D.z(529);a.yaw=0;a.vx=0;a.vz=0;a.kx=0;a.kz=0
                     a.dash=0;a.boostCD=0;a.queued=0;a.punchCD=0;a.hot=false;a.heat=0;a.punch=0;a.gunCD=0;a.energy=100;a.stun=0
-                    s:boss();yaw=0;melee=false
+                    s:boss();yaw=0;melee=false;tracking=false
                 elseif name=='refit' then
                     a.x=80;a.z=D.z(300);a.yaw=0;a.vx=0;a.vz=0;a.kx=0;a.kz=0;a.punch=0;a.dash=0;a.queued=0;a.guard=false
                     rigs[1].feet={}
@@ -681,14 +670,26 @@ function P.start(h,cp)
         gui.shade.BackgroundTransparency=1;glow.Enabled=false;second.Enabled=false
         gui.skip.Visible=stage~='foot' and stage~='play' and stage~='board' and (stage~='drop' or t<Flight.duration-.35)
         deck.flash.Brightness*=math.exp(-dt*8)
+        if s.repaired and deck.service~=1 then
+            deck.service=math.min(1,(deck.service or 0)+dt*2.1)
+            deck.serviceRail:PivotTo(deck.serviceBase+V(0,-5*deck.service,0))
+        end
+        if (s.rangeClear or s.cp>=3) and deck.unlocked~=1 then
+            deck.unlocked=math.min(1,(deck.unlocked or 0)+dt*2.3)
+            deck.barricade:PivotTo(deck.barrierBase+V(0,-4*deck.unlocked,0))
+        end
         for k,door in deck.hatches do
+            if k=='debris' then
+                if s.debris.open and not door.removed then door.removed=true;door.m:Destroy() end
+                continue
+            end
             local want=s[k].open and 1 or 0
             if k=='exit' and stage=='intro' then
                 door.lift=Dir.ease((t-.38)/1.05)*(1-Dir.ease((t-2.28)/1.09))
             elseif door.lift~=want then door.lift+=clamp(want-door.lift,-dt*1.2,dt*1.2) end
             door.m:PivotTo(door.cf+V(0,23*door.lift,0))
         end
-        if s.broke then s.broke=nil;h.play('crash',.7,.85);h.sparks(pos(0,5,110),32,h.orange,30) end
+        if s.broke then s.broke=nil;if h.fracture then h.fracture(pos(0,5,110)) end;h.play('crash',.7,.85);h.sparks(pos(0,5,110),32,h.orange,30) end
         if tick%.35<dt then
             for i,l in deck.lamps do l.Brightness=math.sin(tick*3+i)>.6 and .18 or .98 end
             local focus=stage=='foot' and foot or V(a.x,8,a.z)
@@ -723,6 +724,7 @@ function P.start(h,cp)
         if not stopped then
             h.camera(dt,dist,a,first,M,rigs[1],depth)
             Deck.clearView(deck,cam.CFrame.Position,a,not first)
+            if first then sight() else sight(cam.CFrame.Position,V(a.x,9,a.z)) end
         end
         if not stopped and not s.dead and (s.phase=='exit' or s.phase=='cargo') then
             if tick%7.85<dt then boom() end
@@ -730,45 +732,53 @@ function P.start(h,cp)
         end
         local leg=s.phase=='exit' and math.min(10,s.route) or s.route
         local node=D.route[leg]
+        local repair=s.debris.open and not s.repaired
+        local range=s.phase=='armed' and not s.rangeClear and a.z<D.z(368)
         local msg
         if s.dead then msg='기체 대파   /   체크포인트 복구 중'
-        elseif b and b.infantry and dist<40 then msg='아래로 조준   ·   좌클릭으로 보병 격퇴'
-        elseif s.phase=='cargo' then msg=not s.debris.open and '통로를 막은 잔해 제거' or '집게로 교전 후 정비실로 이동'
-        elseif s.phase=='armed' then msg='주 화물칸 진입'
+        elseif s.phase=='cargo' then msg=not s.debris.open and '통로를 막은 잔해 제거' or repair and '수리 보급품 파괴' or '정비실로 이동'
+        elseif s.phase=='armed' then msg=range and '상부 통로 보병 격퇴' or '주 화물칸 진입'
         elseif s.phase=='exit' then msg='비상 탈출   /   04번 강하 포드로 이동'
-        elseif s.phase=='resupply' then msg='증원 접근 중   /   보급 상자를 부숴 탄약 확보'
-        else msg=s.phase=='boss' and '화물칸 확보   /   BREAKER' or '잔여 병력 격퇴   /   '..(s.phase=='wave' and '2' or '3')..' · 3' end
+        else msg='화물칸 확보   /   BREAKER' end
         show(gui.goal,not s.wait and not s.dead and msg or nil)
-        g.ammoCount=s.ammo;g.salvoCount=s.bonus
-        local nearby
-        for _,item in s.loot do
-            local range,theta=M.relative(a,item)
-            if not item.taken and range<36 and math.abs(theta)<1 and M.trace(a.x,a.z,item.x-a.x,item.z-a.z,0)==1 then
-                nearby=({repair='장갑 수리',ammo='기관포 탄약',salvo='R04 일제 발사기'})[item.kind];break
+        g.ammoCount=s.ammo;g.salvoCount=0
+        local best,nearest=math.huge,nil
+        g.nearest=nil
+        for i,r in g.scrap or {} do
+            local d=M.relative(a,r)
+            if not r.owner and not r.arc and (r.ready or 0)<=g.time and d<best then
+                best=d;nearest=r;g.nearest=i
             end
         end
+        if g.scrap then debrisView.paint(Net,M,g,rigs,first)
+        elseif debrisView and s.cp>=2 then debrisView.close();debrisView=nil;g.pick=nil end
         if not s.wait then
             if s.dead then show(gui.sub,msg)
+            elseif a.carry then show(gui.sub,'마우스로 착지점 조준    •    E   던지기')
             elseif g.time<(s.untilTime or 0) then show(gui.sub,s.notice)
+            elseif repair then show(gui.sub,'보급품에 접근해 좌클릭   •   장갑 수리')
+            elseif s.phase=='cargo' and not s.debris.open and a.z<D.z(94) then show(gui.sub,'잔해를 보고 좌클릭')
             elseif s.phase=='cargo' and booted and g.time-booted<4.5 and not seenView then
-                show(gui.sub,'V    1인칭  /  3인칭 전환')
+                show(gui.sub,'V    시점 전환    •    WASD    이동')
             elseif s.phase=='cargo' and not walked then show(gui.sub,'WASD    기체 이동      •      마우스    상하좌우 조준')
-            elseif s.phase=='armed' and not swapped and g.time-refitTime>1.65 then
-                show(gui.sub,launcherOn and 'F    일제 발사기로 전환' or 'F    회전 기관포로 전환')
-            elseif g.time-pickupTime>=1.65 and g.time-pickupTime<5.4 and launcherOn then
-                show(gui.sub,'F    근접  /  원거리 전환')
-            elseif nearby then show(gui.sub,'아래로 조준해 공격   ·   '..nearby)
-            elseif s.phase~='cargo' and s.ammo<13 and s.bonus==0 then show(gui.sub,'탄약 부족    •    F 근접 전환    /    상자를 부숴 보급') end
+            elseif range and s.ammo==0 then show(gui.sub,nearest and '노란 잔해에 접근해 E   •   들어 올리기' or '잔해 재확보 중')
+            elseif s.phase=='armed' and not s.rangeClear and melee and g.time-refitTime>1.65 then show(gui.sub,'F    회전 기관포로 전환')
+            elseif range then show(gui.sub,g.pick and '좌클릭  사격    •    E  잔해 들기' or '보병을 조준해 좌클릭   •   짧게 끊어 사격')
+            elseif crate and depth<34 then show(gui.sub,'보급품 파괴   •   '..(crate.kind=='repair' and '장갑 수리' or '기관포 탄약'))
+            elseif s.phase=='boss' and s.ammo==0 and not melee then show(gui.sub,'탄약 소진   •   F    유압 펀치') end
         end
         if s.phase=='cargo' and not s.debris.open and not walked then show(gui.goal,nil) end
-        if s.phase=='wave' or s.phase=='last' then
-            for _,m in s.actors do
-                if m.arrival and m.lift then
-                    waypoint(V(m.x,3,m.z),'적 증원',V(a.x,3,a.z),a.yaw);break
+        if not s.wait and not s.dead then
+            if repair then
+                glow.Adornee=s.loot[1].model;glow.Enabled=true
+                waypoint(pos(0,5,153),'수리 보급품',V(a.x,6,a.z),a.yaw)
+            elseif range then
+                if nearest and s.ammo==0 and not a.carry and not g.pick then
+                    waypoint(V(nearest.x,2,nearest.z),'투척용 잔해',V(a.x,6,a.z),a.yaw)
                 end
+            elseif node and (s.phase=='cargo' or s.phase=='armed' or s.phase=='exit') then
+                waypoint(pos(node[1],6,node[2]),routeNames[leg],V(a.x,6,a.z),a.yaw)
             end
-        elseif node and not s.wait and (s.phase=='cargo' or s.phase=='armed' or s.phase=='exit') then
-            waypoint(pos(node[1],6,node[2]),routeNames[leg],V(a.x,6,a.z),a.yaw)
         end
         if s.wait then
             local w=s.wait
@@ -776,6 +786,7 @@ function P.start(h,cp)
             local foe=s.chief and models[s.chief.id]
             glow.Adornee=w=='claw' and deck.clamps[2] or w=='track' and foe or w=='dash' and foe.Ram or hero.Ram
             glow.Enabled=true
+            if w=='claw' then second.Adornee=deck.hatches.debris.m;second.Enabled=true end
             if w=='guard' then second.Adornee=hero.Gun;second.Enabled=true end
             local loc=w=='claw' and deck.clamps[2]:GetPivot().Position
                 or w=='dash' and rigs[s.chief.id].fist or w=='track' and V(s.chief.x,8,s.chief.z) or rigs[1].fist
@@ -791,7 +802,7 @@ function P.start(h,cp)
             gui.click.Position=UDim2.fromOffset(w=='guard' and 19 or 2,3)
             show(gui.hint,hints[w])
         end
-        g.hideMark=stopped or gui.waypoint.Visible and s.phase=='wave'
+        g.hideMark=stopped or a.carry~=nil or (b and b.infantry)
         g.ship=true;g.shipWeapon=s.phase=='cargo' and '작업용 집게' or nil;g.noTarget=not b;g.assist=b and tracking and not melee and M.assist(a,b)
         local aimed=crate and M.vertical(a,{kind='supply'},depth,melee) and (not melee or depth<17)
             or b and math.abs(ang)<.83 and M.vertical(a,b,dist,melee)

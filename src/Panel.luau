@@ -195,7 +195,7 @@ function Panel.new(player)
 	local hit=txt(scope,'Damage',85,22,137,22,'',18,orange)
     alert.TextStrokeTransparency=.18;hit.TextStrokeTransparency=.14
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
-	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 보조',14,ink,center)
+	txt(help,'Keys',0,0,520,39,'LMB 공격   RMB 가드   F 전환   E 투척   Shift 돌진   V 시점   Q 보조',14,ink,center)
 	local card=dock('Round',.5,.625,.5,.5,536,139,true)
 	local rule=box(card,'Rule',0,0,536,3,orange)
 	local title=txt(card,'Title',0,9,536,36,'',26,ink,center)
@@ -389,17 +389,21 @@ function Panel.new(player)
         ammo.Position=UDim2.fromOffset(13,41-3*flashStrength)
         shotAge=math.min(1,shotAge+dt)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.7    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.8    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
 		hold-=dt;hit.Text=hold>0 and damage or ''
 		alert.Text=a.hot and '과열  /  냉각 중' or (a.stun>0 and '충격  /  경직' or (b.punch>.38 and d<24 and (g.ship and '강타 경고' or '강타 경고  •  우클릭 가드') or (a.guard and '방어 중' or '')))
-		if critical and alert.Text=='' then alert.Text='장갑 위험' end
+		if a.carry then
+            weapon.Text='잔해 투척';rounds.Text='E   던지기';rounds.TextSize=19
+            key.Visible=false;ammo.Visible=false;fist.Visible=true;code.Text='E'
+        elseif g.pick and alert.Text=='' and not g.ship then alert.Text='E   잔해 들기' end
+        if critical and alert.Text=='' then alert.Text='장갑 위험' end
         identity.Text=compact and a.frame.code or a.frame.code..'  /  '..a.frame.name
         card.Visible=not ready and (paused or g.result~=nil)
         
-        enemy.Visible=not ready and not g.noTarget;status.Visible=not ready;arm.Visible=not ready
+        enemy.Visible=not ready and not g.noTarget and not b.infantry;status.Visible=not ready;arm.Visible=not ready
         scope.Visible=not ready and not card.Visible and not g.count
 		target.Visible=false
         if g.ship and not g.noTarget and not g.hideMark and scope.Visible and d>16 and b.hp>0 then

@@ -53,6 +53,7 @@ function Hub.new(C,Net,send)
         m.phase='loading';m.age=0;m.ready={};m.lag=0;m.tick=0
         m.input={stick(0),stick(math.pi)}
         m.g=C.duel(m.kits[1],m.kits[2])
+        Net.stock(m.g)
         for seat,p in m.players do
             send(p,'prepare',m.id,seat,m.kits[1],m.kits[2],m.players[3-seat].Name)
         end
@@ -71,6 +72,7 @@ function Hub.new(C,Net,send)
         s.seq=v.seq;s.age=0;s.x=v.x;s.z=v.z;s.yaw=v.yaw
         s.melee=melee;s.lock=melee and v.lock==true
         s.guard=v.guard==true;s.hold=v.hold==true
+        s.grab=s.grab or v.grab==true
         s.tap=s.tap or v.tap==true;s.dash=s.dash or v.dash==true
     end
     function self:message(p,kind,id,data)
@@ -119,11 +121,11 @@ function Hub.new(C,Net,send)
     end
     local function control(s,a,b,consume)
         if s.age>.35 then
-            s.x=0;s.z=0;s.guard=false;s.hold=false;s.dash=false;s.tap=false;s.lock=false
+            s.grab=false;s.x=0;s.z=0;s.guard=false;s.hold=false;s.dash=false;s.tap=false;s.lock=false
             s.yaw=a.yaw;s.pitch=a.pitch;s.cancel=true
         end
         local yaw
-        if s.lock then
+        if s.lock and not a.carry then
             yaw=C.follow(a,b,C.dt)
         else
             -- Manual aiming may turn quickly but may not teleport the body through a full turn.
@@ -131,12 +133,12 @@ function Hub.new(C,Net,send)
             yaw=C.wrap(a.yaw+math.clamp(C.wrap(s.yaw-a.yaw),-maxTurn,maxTurn))
         end
         local pitch=s.pitch
-        local u={x=s.x,z=s.z,yaw=yaw,pitch=pitch,guard=s.guard,dash=s.dash,cancel=s.cancel,
+        local u={grab=s.grab,x=s.x,z=s.z,yaw=yaw,pitch=pitch,guard=s.guard,dash=s.dash,cancel=s.cancel,
             fire=not s.guard and not s.melee and (s.hold or s.tap),
             punch=not s.guard and s.melee and (s.tap or (s.hold and a.mid==3))}
         if consume then
             if s.cancel or s.guard then a.queued=0 end
-            s.tap=false;s.dash=false;s.cancel=false;s.ack=s.seq
+            s.grab=false;s.tap=false;s.dash=false;s.cancel=false;s.ack=s.seq
         end
         return u
     end
@@ -149,7 +151,7 @@ function Hub.new(C,Net,send)
             local take=g.stop<=0
             local left=control(m.input[1],g.a,g.b,take)
             local right=control(m.input[2],g.b,g.a,take)
-            C.step(g,left,right)
+            Net.duelStep(C,g,left,right)
             if g.result then done(m,'ko');return end
             if m.tick%4==0 then
                 local state=Net.snapshot(g)

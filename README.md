@@ -1,4 +1,14 @@
-# FILAMENT · MECHFIGHT v0.8.7
+# FILAMENT · MECHFIGHT v0.8.8
+
+[**Mechfight-v0.8.8.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.8.rbxl) · [조작과 테스트 안내](docs/v0.8.8.md) · [이전 버전](dist)
+
+Roblox Studio에서 F5로 실행한다. 챕터를 클리어했다면 **격납고 → 싱글 → 00 조난 신호**를 선택한다.
+
+- 손상된 D07로 잔해를 부수고 보급품으로 수리한다. 정비실에서 유압 펀치와 기관포를 장착하고 보병 3명과 BREAKER를 상대한다.
+- **E로 철재 들기 → 마우스로 포물선 조준 → E로 던지기.** 챕터 보병 구간과 제철소 AI전, 1대1 대전에서 사용할 수 있다.
+- 3인칭 카메라를 가리는 구조물을 처리하고, 부스터 없이 지면에 박히는 04번 포드와 해치 분리 연출을 추가했다.
+
+## v0.8.7 · 전투 HUD와 승자 세리머니
 
 [**Mechfight-v0.8.7.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.7.rbxl) · [변경 내역과 테스트 안내](docs/v0.8.7.md) · [지난 버전](dist)
 

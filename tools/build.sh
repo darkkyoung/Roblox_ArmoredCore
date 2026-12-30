@@ -19,6 +19,7 @@ blender -b build/Damage086.blend --python-exit-code 1 -P tests/blend04.py
 blender -b models/Direction082.blend --python-exit-code 1 -P tools/direct.py -- --export
 python3 tools/chapter.py
 luau tests/chapter.luau
+luau tests/throw088.luau
 for f in src/*.luau tests/*.luau build/Enamel.luau build/Strip*.luau; do luau-compile "$f" >/dev/null; done
 luau tests/duel.luau
 luau tests/routes.luau
@@ -26,10 +27,10 @@ luau tests/balance.luau
 luau tests/duel06.luau
 python3 tests/global07.py
 luau build/global07.luau
-rojo build -o dist/Mechfight-v0.8.7.rbxl
+python3 tools/package088.py
 rojo build -o build/inspect.rbxlx
 python3 tests/check_place.py
-python3 tests/release087.py
+python3 tests/release088.py
 luau tests/aim081.luau
 python3 tests/asset.py
 python3 tests/visual083.py

@@ -125,6 +125,16 @@ function Rig:draw(m,delta,ko,staging)
 		self:pose('Boot'..id,C(ankle)*root.Rotation*A(-lift*.12,0,0))
 		local arm=torso*C(side*4.12,.53,0)*A(.07*speed*side*sin(phase)+(side==1 and (wind*.5-slam*.48) or recoil*.09)-guard*.76,0,0)
 		if pose then arm=arm*A(math.rad(pose[side<0 and 10 or 11]),0,math.rad(side*pose[12])) end
+        if side==1 then
+            local prev=self.hoist or 0
+            self.hoist=prev+((m.carry and 1 or 0)-prev)*(1-math.exp(-delta*15))
+            if self.hoist<.001 then self.hoist=0 end
+            if m.carry then self.toss=0
+            elseif prev>.58 and self.toss==0 then self.toss=.001
+            elseif self.toss and self.toss>0 then self.toss=math.min(1,self.toss+delta*4.4) end
+            self.reach=self.toss and self.toss<1 and sin(math.pi*self.toss) or 0
+            if self.hoist>0 then arm*=A(.46*self.hoist,0,.09*self.hoist) end
+        end
         self:pose('Arm'..id,arm)
 		local elbow=arm*C(0,-2.51,0)
 		local base=C(elbow.Position)*root.Rotation*A(pitch,0,0)
@@ -136,6 +146,8 @@ function Rig:draw(m,delta,ko,staging)
         if pose then
             base=base*A(math.rad(pose[side<0 and 13 or 14]),0,0)*C(side*(self.install or 0),0,0)
         end
+        if side==1 and self.reach>0 then base*=C(-.68*self.reach,.88*self.reach,-2.4*self.reach)*A(.17*self.reach,0,0) end
+        if side==1 and self.hoist>0 then base*=C(-.45*self.hoist,.33*self.hoist,0)*A(.29*self.hoist,0,0) end
         if side==-1 then self.leftSocket=base else self.rightSocket=base end
         local brace=self.inside and .29 or 1
 		if side==-1 then

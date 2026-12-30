@@ -17,10 +17,10 @@ for f in Path('src').glob('*.luau'):
     assert data in latest,f
     if f.name=='Pilot.client.luau':
         body=next(s for s in src if b'local function camera(dt,d,a,view' in s)
-    elif f.stem in ('CargoDeck','Prologue','Flight','Panel'):
+    elif f.stem in ('CargoDeck','Prologue','Flight','Panel','Rig','Distress','DuelNet','DuelHub'):
         body=current[f.stem.encode()]
     else:
-        body=data.replace(b'0.8.7',b'0.8.5')
+        body=data.replace(b'0.8.8',b'0.8.5')
     assert body in src,f
     if f.stem not in ('Brawler','Panel'):
         assert body.replace(b'0.8.5',b'0.8.4') in previous,f

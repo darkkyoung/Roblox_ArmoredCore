@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.7';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.8';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
@@ -31,7 +31,10 @@ local Mill=require(RS:WaitForChild('Atmosphere'))
 local Dock=require(RS:WaitForChild('Dock'))
 local hall=workspace:WaitForChild('FoundryDock')
 local scene=workspace:WaitForChild('Foundry')
+local Deck=require(RS:WaitForChild('CargoDeck'))
 if not game:IsLoaded() then game.Loaded:Wait() end
+local sight=game.PlaceId and Deck.sight(scene)
+local throwable
 local shell=scene:WaitForChild('Foundry07')
 local Brawler=require(RS:WaitForChild('Brawler'))
 local pristine=shell:Clone()
@@ -77,7 +80,7 @@ end
 local function sparks(pos,n,tint,power)
 	for _=1,n do
 		local vel=V(rng:NextNumber(-1,1),rng:NextNumber(-.32,1.25),rng:NextNumber(-1,1))*power
-		effect(pos,vel,rng:NextNumber()<.36 and white or tint,rng:NextNumber(.38,1.85),rng:NextNumber(.055,.17),rng:NextNumber(.12,.46))
+		effect(pos,vel,rng:NextNumber()<.36 and white or tint,rng:NextNumber(.22,.88),rng:NextNumber(.035,.095),rng:NextNumber(.12,.46))
 	end
 end
 -- Pooled dust and vapour bursts. Emitters move while their existing particles stay behind.
@@ -180,8 +183,11 @@ local function clear()
 end
 local function reset()
 	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;pitch=0;shake=0;kick=0;fovKick=0
-	ready=false;paused=false;melee=false;changeTime=-1;clear()
-	for _,r in rigs do r.clip=nil;r.feet={};r.guard=0;r.rendered=false;r.settled=false end
+	Net.stock(g)
+    if throwable then throwable.close();throwable=nil end
+    if sight then sight() end
+    ready=false;paused=false;melee=false;changeTime=-1;clear()
+	for _,r in rigs do r.clip=nil;r.feet={};r.guard=0;r.hoist=0;r.toss=nil;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
 	light.Brightness=0;proximity=0
 	for _,e in effects do e.life=0;e.part.Transparency=1 end
@@ -432,6 +438,7 @@ Input.InputBegan:Connect(function(input,used)
 			end
 		elseif input.UserInputType==T.MouseButton2 then
 			held.guard=true;held.saw=false;held.tap=false;punch=false;g.a.queued=0
+		elseif key==K.E then held.grab=true
 		elseif key==K.F then
 			melee=not melee;changeTime=g.time;held.saw=false;held.cancel=true
 			held.fire=false;held.tap=false;punch=false;g.a.queued=0
@@ -458,6 +465,8 @@ local function event(e,actor,session)
 	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
 	local model=actor or rigs[a.id]
 	local k=e.kind
+    if k=='lift' then play('servo',.54*vol,.73)
+    elseif k=='hurl' then play('air',.65*vol,.84);if near then shake=.28 end end
     if near and (k=='gun' or ((k=='pellet' or k=='launch') and e.first)) then ui:shot() end
 	if k=='launch' then
         local from=model.muzzle
@@ -557,7 +566,7 @@ local function camera(dt,d,a,view,motor,rig,depth)
     local distance=math.clamp(depth or d,8,180)
     local focus=face:PointToWorldSpace(V(0,Combat.height(a,distance),-distance))
     local back=18.4-8.16*proximity
-    local eye=V(7.3+5.5*proximity,clamp(14.7+4.4*proximity-.22*bounce-sin(elevation)*back,3,27),back*cos(elevation))
+    local eye=V(7.3+5.5*proximity,clamp(14.7+4.4*proximity-.22*bounce-sin(elevation)*back,3,motor and 16.5 or 27),back*cos(elevation))
     local at=face:PointToWorldSpace(eye)
     if first then
         at=(rig or rigs[1]).eye or face:PointToWorldSpace(V(0,11.2,-1.8))
@@ -569,7 +578,7 @@ local function camera(dt,d,a,view,motor,rig,depth)
 		local fraction=motor and motor.trace(a.x,a.z,dx,dz,2.65) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
         cameraClearance=math.min(fraction,cameraClearance+(fraction-cameraClearance)*(1-math.exp(-dt*12)))
         if cameraClearance<1 then
-            at=V(a.x+dx*cameraClearance,math.min(27,math.max(at.Y,17*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
+            at=V(a.x+dx*cameraClearance,math.min(motor and 16.5 or 27,math.max(at.Y,17*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
         end
     else
         cameraClearance=1
@@ -698,7 +707,7 @@ end
 local function steering(dt)
     local delta=Input:GetMouseDelta()
     pitch=Combat.elevate(pitch,delta.Y)
-    if not (tracking and melee) then
+    if not (tracking and melee and not g.a.carry) then
         local mouse=delta.X
         yaw=Combat.wrap(yaw+Combat.manual(g.a,g.b,mouse,key(K.Right)-key(K.Left),dt,tracking))
     end
@@ -708,21 +717,21 @@ local function networkFrame(dt)
     if not m.live or g.result then return g.a,g.b end
     if not paused then
         steering(dt)
-        if tracking and melee then yaw=Combat.follow(g.a,g.b,dt) end
+        if tracking and melee and not g.a.carry then yaw=Combat.follow(g.a,g.b,dt) end
     end
     m.elapsed+=dt
     local guard=held.guard==true
-    if m.elapsed>=1/30 or punch or dash or held.tap or held.cancel or guard~=(m.lastGuard==true) then
+    if m.elapsed>=1/30 or held.grab or punch or dash or held.tap or held.cancel or guard~=(m.lastGuard==true) then
         m.lastGuard=guard
         m.seq+=1
-        local cmd={seq=m.seq,pitch=pitch,x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),yaw=yaw,
-            ticks=math.max(1,math.round(m.elapsed/Combat.dt)),melee=melee,lock=tracking and melee and not paused,
+        local cmd={seq=m.seq,grab=held.grab==true,pitch=pitch,x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),yaw=yaw,
+            ticks=math.max(1,math.round(m.elapsed/Combat.dt)),melee=melee,lock=tracking and melee and not g.a.carry and not paused,
             guard=guard,dash=dash,tap=punch or held.tap==true,
             hold=held.fire==true or held.saw==true,cancel=held.cancel==true or paused}
         wire:FireServer('input',m.id,cmd)
         table.insert(m.history,cmd)
         if #m.history>6 then table.remove(m.history,1) end
-        m.elapsed=0;punch=false;dash=false;held.tap=false;held.cancel=false
+        m.elapsed=0;held.grab=nil;punch=false;dash=false;held.tap=false;held.cancel=false
     end
     local actor=Net.forecast(Combat,g,m.history)
     -- Smooth displayed motion between snapshots. Never feed these poses back into damage tests.
@@ -766,7 +775,7 @@ local function save(n)
     checkpoint=math.max(checkpoint,n)
     wire:FireServer('writeChapter',n)
 end
-local enemy08,scout08,chief08,launcher08
+local enemy08,scout08,chief08
 local function imperial(rank)
     local model=pristine:Clone()
     local m=Combat.new(rank==1 and 1 or 2,1,1).a
@@ -796,14 +805,18 @@ playStory=function(cp)
         if not enemy08 then
             scout08=imperial(1)
             chief08=imperial(3)
-            launcher08=pristine:Clone()
-            Brawler.install(launcher08,Combat.new(2,1,4).a)
             enemy08=imperial(2)
         end
         return require(RS.Prologue).start({
-            loader=Brawler,template=d07,launcher=launcher08,enemy=enemy08,chief=chief08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
+            loader=Brawler,template=d07,enemy=enemy08,chief=chief08,scout=scout08,Rig=Rig,player=Players.LocalPlayer,
             input=Input,finish=Finish,panel=ui,style=detailed,play=play,orange=orange,save=save,
             sparks=sparks,puff=puff,event=event,camera=camera,
+            fracture=function(at)
+                for i=-4,4 do
+                    effect(at+V(1.71*i,rng:NextNumber(-2,2),0),V(i*4,rng:NextNumber(6,19),-rng:NextNumber(6,22)),shrapnel,3.4,1.43,.88,true)
+                end
+                puff(at,12,2.4);shards(at,16,V(0,0,-1));shake=.54
+            end,
             freeze=function(on) for _,pair in plumes do pair[2].TimeScale=on and 0 or 1 end end,
             fx=function(dt,sim)
                 light.Brightness*=math.exp(-dt*24);animateFX(dt);updateFlights(sim)
@@ -879,12 +892,12 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 		local u={x=key(K.D)-key(K.A),z=key(K.W)-key(K.S),guard=held.guard}
 		while lag>=Combat.dt do
 			lag-=Combat.dt
-            if tracking and melee then yaw=Combat.follow(g.a,g.b,Combat.dt) end
+            if tracking and melee and not g.a.carry then yaw=Combat.follow(g.a,g.b,Combat.dt) end
 			u.fire=not melee and (held.fire or held.tap) and not held.guard
 			u.pitch=pitch;u.yaw=yaw;u.punch=punch or (melee and held.saw);u.cancel=held.cancel;u.dash=dash
 			local canConsume=g.stop<=0
-			Combat.step(g,u)
-			if canConsume then held.cancel=false;held.tap=false;punch=false;dash=false end
+			u.grab=held.grab;Net.duelStep(Combat,g,u)
+			if canConsume then held.grab=nil;held.cancel=false;held.tap=false;punch=false;dash=false end
 		end
 	end
 	if g.result then pilotPose,enemyPose=podium(dt) end
@@ -907,7 +920,16 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 	local d,angle=Combat.relative(pilotPose,enemyPose)
     g.assist=tracking and not melee and Combat.assist(pilotPose,enemyPose)
     if g.result then podiumCamera() else camera(dt,d,pilotPose) end
-	local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
+	if sight then
+        if not first and not g.result and not ready then sight(workspace.CurrentCamera.CFrame.Position,V(pilotPose.x,9,pilotPose.z)) else sight() end
+        if g.result or ready then
+            if throwable then throwable.close();throwable=nil end
+        elseif g.scrap then
+            throwable=throwable or Deck.throwView(scene)
+            throwable.paint(Net,Combat,g,rigs,first,pilotPose)
+        end
+    end
+    local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
 	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
     clearShot=clearShot and d<=g.a.gun.reach
     if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end

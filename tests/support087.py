@@ -4,7 +4,8 @@ AABB broad phase only, not a mesh intersection or visual proof. Requires deck086
 import numpy as np
 import subprocess
 from pathlib import Path
-from release087 import old,now
+from release088 import old as now,extract
+old=extract(Path('dist/Mechfight-v0.8.6.rbxl').read_bytes())
 
 def inspect_layout(file,version):
     rows=[l.split('\t') for l in file.read_text().splitlines() if l.startswith('P\t'+version+'\t')]

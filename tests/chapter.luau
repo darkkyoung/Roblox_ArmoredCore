@@ -24,63 +24,68 @@ local function walk(x,t)
     end
     error('blocked '..a.x..' '..a.z)
 end
-walk(0,98);advance(120,{punch=true,yaw=0});assert(s.debris.open)
+assert(a.hp==650 and #s.actors==0)
+walk(0,99)
+advance(1,{punch=true,yaw=0});advance(140,{})
+assert(s.debris.open and s.broke and not s.repaired)
+advance(340,{z=1,yaw=0})
+assert(a.z>=D.z(144))
+advance(1,{punch=true,yaw=0});advance(140,{})
+assert(s.repaired and a.hp==a.maxHp)
 walk(0,160);walk(80,160);walk(80,300);assert(s.cut=='refit')
-s.cut=nil;s:equip();walk(80,360);walk(0,360);walk(0,530)
-assert(s.cp==3 and s.cut=='intro')
-print('PASS motor equivalence, claw, bends, patrol, refit, combat door')
-s=D.start(M,2);a=s.g.a
-local scout=s.actors[1]
-assert(scout.arrival==0 and not s:target())
-a.x=-24;a.z=D.z(440)
-advance(20,{yaw=-math.pi/2,pitch=.5,fire=true})
-assert(s.bonus==0)
-advance(15,{yaw=-math.pi/2,pitch=-.54,fire=true})
-assert(s.bonus==3)
-assert(scout.arrival>0 and not s:target())
-advance(230,{yaw=0,pitch=0,fire=true});assert(s.bonus<3 and s.ammo>=45)
+s.cut=nil;s:equip()
+assert(s.ammo==10 and #s.actors==3 and a.rid==1)
+walk(80,360);walk(0,360);walk(0,426);advance(100,{yaw=0})
+assert(s:target() and s:target().infantry)
+advance(250,{fire=true,pitch=.38})
+assert(s.ammo==0 and not s.rangeClear)
+advance(1,{grab=true,pitch=0});assert(a.carry)
 advance(30,{})
-assert(not scout.arrival and scout.x>=-2)
-s=D.start(M,3);a=s.g.a
-advance(2,{})
-assert(s.wait=='guard' and a.hp<1000 and not s.lessons.dash)
-local timestamp=s.g.time
-advance(180,{})
-assert(s.g.time==timestamp)
-s.wait=nil;advance(1,{guard=true})
-assert(a.guard)
-advance(530,{guard=true})
-assert(s.wait=='dash' and s.chief.punch>.38)
-s.wait=nil;advance(1,{dash=true,x=1})
-assert(a.dash>0)
-advance(90,{})
-advance(60,{yaw=0,punch=true})
-assert(s.wait=='track' and a.punch>.38)
-s.wait=nil
-for i=1,16000 do
-    local b=s:target()
-    local d=b and M.relative(a,b) or 99
-    s:tick({tracking=true,z=b and d>13 and 1 or 0,punch=d<15,fire=d>=15,yaw=b and M.follow(a,b,M.dt) or a.yaw})
-    if s.phase=='exit' then break end
-    assert(not s.dead)
+advance(1,{grab=true});advance(150,{})
+assert(not a.carry and s.actors[2].hp==0)
+advance(250,{z=1,yaw=0});assert(a.z>=D.z(439))
+advance(140,{z=-1,yaw=0});advance(80,{})
+for _,m in s.actors do
+    if m.hp>0 then
+        walk(m.x,416)
+        advance(80,{yaw=0})
+        advance(1,{grab=true});assert(a.carry)
+        advance(35,{yaw=0,pitch=.3})
+        advance(1,{grab=true});advance(160,{})
+        assert(m.hp<=0)
+    end
 end
-assert(s.exit.open and s.cp==4 and #s.actors==4)
-s=D.start(M,4);a=s.g.a
-walk(0,725);walk(16,794);assert(s.cut=='drop')
-print('PASS salvage, guided freeze, guard, punch, waves, checkpoints and pod')
-
--- A hidden raider must never count as dead. No timeout-based prompts.
+assert(s.rangeClear and not s.g.scrap and s.ammo==48)
+walk(0,490);walk(0,530);assert(s.cut=='intro')
+print('PASS walked damaged start to boss through repair, refit, empty gun, three throws and barriers')
+s=D.start(M,2);a=s.g.a
+a.x=0;a.z=D.z(426)
+advance(250,{})
+for _,m in s.actors do
+    local d,t=M.relative(a,m)
+    local yaw=a.yaw+t
+    for i=1,120 do
+        if m.hp<=0 then break end
+        advance(1,{fire=true,yaw=yaw,pitch=math.atan2(-8,d-1.8)})
+    end
+    assert(m.hp<=0)
+end
+assert(s.rangeClear and s.ammo==48)
+print('PASS accurate fire alone can clear the gallery')
 s=D.start(M,3);a=s.g.a
-local b=s.chief
-a.x=-40;a.z=D.z(520);b.x=-40;b.z=D.z(560)
-assert(not s:target())
-s.phase='last';s.lessons=nil;advance(8,{})
-assert(not s.exit.open)
-s=D.start(M,3);a=s.g.a
-advance(1,{guard=true})
-assert(not s.wait and a.guard)
-advance(3,{z=1})
-assert(a.vz<0 and not a.guard)
-s.chief.z=a.z-15;advance(2,{tracking=true,punch=true})
-assert(a.punch>0 and not s.wait)
-print('PASS cover/clearance, no forced steering or guard, already learned inputs skip')
+advance(1000,{})
+assert(s.rushed and s.wait=='dash' and a.hp==1000)
+s.wait=nil;advance(1,{x=1,dash=true});advance(300,{})
+assert(s.wait=='guard' and a.hp==1000)
+s.wait=nil;advance(68,{guard=true});assert(a.guard)
+advance(2,{punch=true});assert(s.wait=='track')
+s.wait=nil
+for i=1,7000 do
+    local b=s.chief
+    if b.hp<=0 or s.dead then break end
+    local d,t=M.relative(a,b)
+    advance(1,{yaw=a.yaw+t,tracking=true,z=d>12 and 1 or 0,fire=d>15,punch=d<15})
+end
+assert(s.phase=='exit' and s.exit.open and s.cp==4 and not s.dead)
+walk(0,655);walk(0,724);walk(16,790);assert(s.cut=='drop')
+print('PASS rush, dodge, guard, tracking, BREAKER KO and evacuation')
