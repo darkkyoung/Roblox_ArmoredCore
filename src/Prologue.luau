@@ -211,7 +211,7 @@ local function pa(root)
     return v
 end
 local hints={track='Q   /   근접 자동 추적',guard='우클릭 유지   /   가드',dash='A · D  +  Shift   /   회피',claw='좌클릭   /   잔해 제거'}
-local routeNames={'화물 통로','우측 통로','정비 구역','장비 개조','좌측 통로','화물칸','격벽','주 화물칸','포드 구역','04번 포드'}
+local routeNames={'잔해 제거','수리 보급품','정비 구역','장비 개조','사격 통로','교전 위치','격벽','주 화물칸','포드 구역','04번 포드'}
 function P.start(h,cp)
     local RS=game:GetService('ReplicatedStorage')
     local D=require(RS.Distress)
@@ -324,7 +324,12 @@ function P.start(h,cp)
         else
             deck.signal.Brightness=s.exit.open and 0 or .18
         end
-        for _,r in deck.pads do r.light.Brightness=0 end
+        local warning=s.reinforce and g.time-s.reinforce
+        if warning and warning<4.3 then
+            deck.signal.Brightness=1.9+1.6*math.sin(warning*11)
+            if not s.siren then s.siren=true;h.play('servo',.85,.55);h.play('ring',.44,.65) end
+        end
+        for _,r in deck.pads do r.light.Brightness=warning and warning<4.3 and deck.signal.Brightness or 0 end
         local actor=rigs[1]
         if stage=='refit' then
             actor.clip=Dir.sample('Refit',t)
@@ -496,7 +501,7 @@ function P.start(h,cp)
                     a.dash=0;a.boostCD=0;a.queued=0;a.punchCD=0;a.hot=false;a.heat=0;a.punch=0;a.gunCD=0;a.energy=100;a.stun=0
                     s:boss();yaw=0;melee=false;tracking=false
                 elseif name=='refit' then
-                    a.x=80;a.z=D.z(300);a.yaw=0;a.vx=0;a.vz=0;a.kx=0;a.kz=0;a.punch=0;a.dash=0;a.queued=0;a.guard=false
+                    a.x=0;a.z=D.z(300);a.yaw=0;a.vx=0;a.vz=0;a.kx=0;a.kz=0;a.punch=0;a.dash=0;a.queued=0;a.guard=false
                     rigs[1].feet={}
                 elseif name=='drop' then
                     rigs[1]:cockpit(true)
@@ -565,18 +570,18 @@ function P.start(h,cp)
             local release=Dir.ease((t-3.91)/.79)
             local shock=Dir.shock(t-1.48,.34)*Dir.shock(t-3.55,.58)
             if t<2.61 then
-                shot(pos(65+t*2,8.7,313+t*1.9),pos(76,7.4,302),55-9*close,shock)
+                shot(pos(-15+t*2,8.7,313+t*1.9),pos(-4,7.4,302),55-9*close,shock)
             elseif t<4.13 then
-                shot(pos(68,6.27+1.25*dock,310),pos(75,6.43,302),43,shock)
+                shot(pos(-12,6.27+1.25*dock,310),pos(-5,6.43,302),43,shock)
             else
-                shot(pos(79+9*(t-4.13),6.78,320),pos(80,8,300),49,shock)
+                shot(pos(-1+9*(t-4.13),6.78,320),pos(0,8,300),49,shock)
             end
             for _,arm in deck.arms do
                 local side=arm[3]
                 local offset=5-5*close+5.8*(pull-dock)+5*release
                 Deck.drive(arm,(arm[2]+V(side*offset,2-3.4*close+.8*pull-.8*dock+3*release,-1.25))*A(0,0,side*.14*(pull-dock)))
                 if math.abs(t-1.53)<.17 or math.abs(t-3.55)<.21 then
-                    h.sparks(pos(80+side*4.6,6.8,301),3,h.orange,14)
+                    h.sparks(pos(0+side*4.6,6.8,301),3,h.orange,14)
                 end
             end
             if cross(.23) or cross(2.56) then h.play('servo',.62,.73) end
@@ -686,6 +691,9 @@ function P.start(h,cp)
             local want=s[k].open and 1 or 0
             if k=='exit' and stage=='intro' then
                 door.lift=Dir.ease((t-.38)/1.05)*(1-Dir.ease((t-2.28)/1.09))
+            elseif k=='exit' and s.reinforce and not s.exit.open then
+                local f=g.time-s.reinforce
+                door.lift=Dir.ease((f-.12)/.77)*(1-Dir.ease((f-3.34)/.87))
             elseif door.lift~=want then door.lift+=clamp(want-door.lift,-dt*1.2,dt*1.2) end
             door.m:PivotTo(door.cf+V(0,23*door.lift,0))
         end
@@ -739,6 +747,10 @@ function P.start(h,cp)
         elseif s.phase=='cargo' then msg=not s.debris.open and '통로를 막은 잔해 제거' or repair and '수리 보급품 파괴' or '정비실로 이동'
         elseif s.phase=='armed' then msg=range and '상부 통로 보병 격퇴' or '주 화물칸 진입'
         elseif s.phase=='exit' then msg='비상 탈출   /   04번 강하 포드로 이동'
+        elseif s.phase=='relief' then
+            local left=0
+            for _,enemy in s.actors do if enemy.hp>0 then left+=1 end end
+            msg='바르켄 증원 격퇴   /   '..left..'대 남음'
         else msg='화물칸 확보   /   BREAKER' end
         show(gui.goal,not s.wait and not s.dead and msg or nil)
         g.ammoCount=s.ammo;g.salvoCount=0
@@ -765,7 +777,7 @@ function P.start(h,cp)
             elseif s.phase=='armed' and not s.rangeClear and melee and g.time-refitTime>1.65 then show(gui.sub,'F    회전 기관포로 전환')
             elseif range then show(gui.sub,g.pick and '좌클릭  사격    •    E  잔해 들기' or '보병을 조준해 좌클릭   •   짧게 끊어 사격')
             elseif crate and depth<34 then show(gui.sub,'보급품 파괴   •   '..(crate.kind=='repair' and '장갑 수리' or '기관포 탄약'))
-            elseif s.phase=='boss' and s.ammo==0 and not melee then show(gui.sub,'탄약 소진   •   F    유압 펀치') end
+            elseif (s.phase=='boss' or s.phase=='relief') and s.ammo==0 and not melee then show(gui.sub,'탄약 소진   •   F    유압 펀치') end
         end
         if s.phase=='cargo' and not s.debris.open and not walked then show(gui.goal,nil) end
         if not s.wait and not s.dead then

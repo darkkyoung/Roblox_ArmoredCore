@@ -84,10 +84,12 @@ local function fittings(root)
 end
 modules.Boarding.prepare({fittings=fittings},modules.CargoDeck.part)
 local saved=1
+local finalSaves=0
 local images,inside,frozen=0,false,false
 local args={player={WaitForChild=noop},template=make(),launcher=make(),enemy=make(),scout=make(),Rig=modules.Rig,
  panel={show=noop,update=noop},input=input,loader={fittings=fittings},finish={},play=noop,
- sparks=noop,puff=noop,event=noop,fx=noop,camera=function(_,_,_,view) images+=1;inside=view end,freeze=function(v) frozen=v end,save=function(n) saved=n end}
+ sparks=noop,puff=noop,event=noop,fx=noop,camera=function(_,_,_,view) images+=1;inside=view end,freeze=function(v) frozen=v end,save=function(n) saved=n;if n==5 then finalSaves+=1 end end}
+args.chief=make()
 local story=modules.Prologue.start(args,1)
 local sim=story.state
 local function frame(n) for _=1,n do story:frame(1/30) end end
@@ -108,7 +110,7 @@ local a=sim.g.a
 assert(a.hp==650)
 a.x=0;a.z=-544;frame(3);send('fire',true);frame(35);send('fire',false)
 assert(sim.repaired and a.hp==1000)
-a.z=-700;a.x=80;frame(200);assert(saved==2)
+a.z=-700;a.x=0;frame(200);assert(saved==2)
 send('F',true);frame(2);assert(a.rid==1 and sim.ammo==10)
 send('V',true);frame(2);assert(not inside)
 a.z=-826;a.x=0;frame(75)
@@ -130,13 +132,35 @@ send('guard',false);frame(6)
 send('V',true);send('F',true);frame(2)
 send('fire',true);frame(4);assert(sim.wait=='track');checkFreeze(true)
 send('Q',true);frame(5);assert(not sim.wait and a.rid==1)
+sim.chief.hp=1
+sim.chief.z=a.z-13;sim.chief.x=a.x;sim.chief.vx=0;sim.chief.vz=0;sim.chief.guard=false
+frame(20)
+assert(sim.phase=='relief' and not sim.exit.open)
+frame(122);assert(not sim.wait and not sim.actors[#sim.actors].arrival)
 story:close()
 services.Lighting.Air={Density=.27,Haze=1.44}
 services.Lighting.ClockTime=14.2
 story=modules.Prologue.start(args,4)
-story.state.g.a.x=16;story.state.g.a.z=-1190
-frame(134);assert(services.Lighting.ClockTime==0)
-frame(425);assert(not story.complete and saved==5)
+story.state.g.a.x=16;story.state.g.a.z=modules.Distress.z(modules.Distress.apron)
+local lastHero,previous
+local originalDraw=modules.Rig.draw
+modules.Rig.draw=function(r,a,...)
+    if a.id==1 then lastHero=a;previous=(previous or 0)+1 end
+    return originalDraw(r,a,...)
+end
+frame(234);assert(services.Lighting.ClockTime==0)
+local parked=previous
+frame(366)
+assert(parked==previous and lastHero.x<100 and finalSaves==0,'hero appeared before separation')
+frame(22)
+assert(lastHero.x==3300 and math.abs(lastHero.rise-940)<.15,'hero missing after hatch')
+frame(185)
+local locked=lastHero.z
+frame(74)
+assert(math.abs(locked-lastHero.z)<.01 and math.abs(locked+2719.75)<.1)
+frame(34)
+modules.Rig.draw=originalDraw
+assert(not story.complete and saved==5 and finalSaves==1)
 local function findReport()
     for i=#created,1,-1 do
         local f=created[i]
@@ -153,15 +177,15 @@ active.Report.Hangar.Activated.fn();assert(story.complete)
 story:close()
 assert(services.Lighting.ClockTime==14.2 and services.Lighting.Air.Density==.27)
 story=modules.Prologue.start(args,4)
-story.state.g.a.x=16;story.state.g.a.z=-1190
+story.state.g.a.x=16;story.state.g.a.z=modules.Distress.z(modules.Distress.apron)
 story.state.g.a.hp=423
 frame(173);send('Space',true);frame(1);assert(not story.complete and saved==5)
 assert(findReport().Report.RemainingArmor.Text=='42%')
 send('Space',false);frame(2);send('Return',true);assert(story.complete)
 story:close();assert(services.Lighting.ClockTime==14.2 and services.Lighting.Air.Haze==1.44)
-for _,at in {1,126,230,359} do
+for _,at in {1,126,230,459,560,619,806} do
     story=modules.Prologue.start(args,4)
-    story.state.g.a.x=16;story.state.g.a.z=-1190
+    story.state.g.a.x=16;story.state.g.a.z=modules.Distress.z(modules.Distress.apron)
     frame(at);send('Space',true);frame(3);assert(not story.complete)
     assert(findReport().Report.Hangar and services.Lighting.ClockTime>17)
     send('Space',true);assert(story.complete)

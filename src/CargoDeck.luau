@@ -213,7 +213,7 @@ function Deck.build(D,s,loader,template,small)
             end
         end
         part(cf*C(0,30,18),40,1.5,1.5,steel,false,'Beam')
-        if t>=520 and t<=640 or t>=760 or t==280 or t==320 or (x==0 and t==40) then
+        if t>=520 and t<=640 or t>=720 or t==280 or t==320 or (x==0 and t==40) then
             local tint=t>=520 and 'D7E6FF' or cream
             light(cf*C(0,24,0),tint,46,t>=520 and 2.2 or 1.9)
             for _,j in {-1,1} do part(cf*C(0,24,j*1.8),9,.28,.9,tint,true) end
@@ -411,7 +411,7 @@ function Deck.build(D,s,loader,template,small)
         o.cover[#o.cover+1]={model=n,x=p[1],z=D.z(p[2])}
     end
     if not small then
-        beam(0,585);beam(80,308)
+        beam(0,585);beam(0,308)
         -- Edge damage and high suspended freight keep all existing paths clear.
         for _,j in {-1,1} do
             part(at(j*87,21,573)*A(.07,0,j*.09),17,2,113,dark)
@@ -430,19 +430,19 @@ function Deck.build(D,s,loader,template,small)
         end
         -- Work lights on the crane and the EVAC sill give the red armour a cool edge.
         light(at(0,23.34,584),'D2E5FF',39,1.18)
-        light(at(81,23.34,307),'F7DEB4',33,1.23)
+        light(at(1,23.34,307),'F7DEB4',33,1.23)
         for _,j in {-1,1} do
             local cross=at(56*j,16.2,655.32)
             part(cross,31,5.15,1.03,iron)
             sign(scenery,cross*C(0,0,.536),24,3.083,j<0 and 'AFT HOLD' or 'LIFT  /  02')
         end
-        -- Point the chevrons along the next lateral leg, even after a route edit.
+        -- Forward chevrons in the new central corridor.
         for _,index in {2,5} do
             local turn=D.route[index]
-            local dir=math.sign(D.route[index+1][1]-turn[1])
+
             for i=-1,1 do
                 for _,j in {-1,1} do
-                    part(at(turn[1]+i*4,.05,turn[2]+j*2)*A(0,dir*j*.65,0),.73,.08,5.4,'F2B455',true)
+                    part(at(j*2,.05,turn[2]+i*4)*A(0,j*.64,0),.73,.08,5.4,'F2B455',true)
                 end
             end
         end
@@ -478,13 +478,13 @@ function Deck.build(D,s,loader,template,small)
         o.barrierBase=o.barricade:GetPivot()
         o.serviceRail=group(o.root,'Repair lock')
         for i=-2,2 do
-            box(o.serviceRail,'Stop',at(20,2,160+i*7.7),1,4,7.5,iron)
-            box(o.serviceRail,'Stripe',at(19.41,3.66,160+i*7.7),.21,.47,7.5,'FF9932',true)
+            box(o.serviceRail,'Stop',at(i*7.7,2,150),7.5,4,1,iron)
+            box(o.serviceRail,'Stripe',at(i*7.7,3.66,149.41),7.5,.47,.21,'FF9932',true)
         end
         o.serviceBase=o.serviceRail:GetPivot()
         -- Smoke emerges from ripped insulation and broken equipment,
         -- never from empty walk lanes. Floor gouges are shallow and inert.
-        for i,p in {{-8,117},{11,155},{77,226},{-7,455},{-27,45},{26,76},{58,630},{-12,710},{-23,4},{72,334},{-73,528}} do
+        for i,p in {{-8,117},{11,155},{11,226},{-7,455},{-27,45},{26,76},{58,630},{-12,710},{-23,4},{-31,329},{-73,528}} do
             local cf=at(p[1],0,p[2])*A(0,p[2]*.41,0)
             if not detail(o,'Shrapnel',scenery,cf) then
                 part(cf*C(0,.282,0)*A(.23,1.153,.08),3.51,.511,1.742,dark)
@@ -517,8 +517,8 @@ function Deck.build(D,s,loader,template,small)
         end
         -- Ceiling rack failures mark the first impact, second turn, cargo
         -- gantry and sealed port pod. Lowest tips are above combat clearance.
-        for i,p in {{-12,20,.32},{23,86,-.53},{-6,132,.66},{88,200,.043},
-            {72,355,1.82},{8,451,.57},{-52,555,-.26},{-75,777,.415}} do
+        for i,p in {{-12,20,.32},{23,86,-.53},{-6,132,.66},{8,200,.043},
+            {-9,355,1.82},{8,451,.57},{-52,555,-.26},{-75,725,.415}} do
             local cf=at(p[1],30.754,p[2])*A(0,p[3],0)
             if not hull(o,'Loom',scenery,cf) then
                 tube(scenery,cf*C(1,-3.55,0)*A(0,0,1.36),6.96,.25,iron)
@@ -537,7 +537,7 @@ function Deck.build(D,s,loader,template,small)
         for _,j in {-1,1} do
             part(at(j*12,11.8,36),2,23.7,3,amber)
             part(at(j*12,2,36),3.4,4,4,dark)
-            local cf=at(80+j*15,0,300)
+            local cf=at(j*15,0,300)
             local orient=A(0,j<0 and 0 or math.pi,0)
             if not detail(o,'ServoBase',scenery,cf*orient) then
                 part(cf*C(0,2,0),6,4,7,dark)
@@ -558,17 +558,17 @@ function Deck.build(D,s,loader,template,small)
             prop('Console',cf*C(j*4,0,5));prop('PowerUnit',cf*C(j*5,0,-9))
             prop('ToolChest',cf*C(-j*2,0,-14))
         end
-        part(at(80,.02,300),24,.08,22,'715134')
+        part(at(0,.02,300),24,.08,22,'715134')
         -- Two painted walk lanes and an inset maintenance ring. No hanging signs.
         for _,j in {-1,1} do
-            for k=0,6 do part(at(80+j*10.75,.082,293+k*2.32)*A(0,j*.418,0),2.051,.053,.965,'EFB158') end
+            for k=0,6 do part(at(j*10.75,.082,293+k*2.32)*A(0,j*.418,0),2.051,.053,.965,'EFB158') end
             for k=0,4 do
                 part(at(j*7.81,.063,67+k*5.219),.383,.048,2.521,'DFAD56')
-                part(at(80+j*7.81,.063,258+k*5.219),.383,.048,2.521,'DFAD56')
+                part(at(j*7.81,.063,258+k*5.219),.383,.048,2.521,'DFAD56')
             end
         end
         for i=1,6 do
-            local x=(i-3.5)*32;local cf=at(x,0,803)
+            local x=(i-3.5)*32;local cf=at(x,0,D.pod)
             local n=prop('EscapePod',cf)
             box(n,'Proxy',cf*C(0,10,-8),20,20,4,amber)
             for _,j in {-1,1} do
@@ -613,19 +613,19 @@ function Deck.build(D,s,loader,template,small)
             end
         end
         for _,j in {-1,1} do
-            part(at(16+j*6.57,10,799),.45,5,.65,dark)
-            part(at(16+j*7.56,10,799),1.96,.68,.53,steel)
-            part(at(16+j*7.23,13,804),2.68,9.55,1.19,dark)
-            part(at(16+j*6,2,794),.81,4,.8,steel)
+            part(at(16+j*6.57,10,D.pod-4.0),.45,5,.65,dark)
+            part(at(16+j*7.56,10,D.pod-4.0),1.96,.68,.53,steel)
+            part(at(16+j*7.23,13,D.pod+1),2.68,9.55,1.19,dark)
+            part(at(16+j*6,2,D.pod-9.0),.81,4,.8,steel)
             for i=0,3 do
-                part(at(16+j*6.36,8.44+i*1.006,799),.354,.664,.351,i==3 and cream or '6BE5EE',true)
+                part(at(16+j*6.36,8.44+i*1.006,D.pod-4.0),.354,.664,.351,i==3 and cream or '6BE5EE',true)
             end
-            part(at(16+j*6,13,804),.53,9,.46,'78DBEB',true)
-            part(at(16+j*6,2,793.62),.52,3,.42,'F9EB8A',true)
+            part(at(16+j*6,13,D.pod+1),.53,9,.46,'78DBEB',true)
+            part(at(16+j*6,2,D.pod-9.38),.52,3,.42,'F9EB8A',true)
         end
-        o.podDoor=part(at(16,24,792),15,16,.8,amber)
+        o.podDoor=part(at(16,24,D.pod-11.0),15,16,.8,amber)
         -- These are fill sources in the driving lane, not visible luminaires.
-        light(at(16,12,789),'D6F4FF',28,3,false,true)
+        light(at(16,12,D.pod-14.0),'D6F4FF',28,3,false,true)
         light(at(0,11,679),'E4FBFF',37,4,false,true)
         for _,j in {-1,1} do
             part(at(j*14.65,18.44,679.5),1.25,.74,28,iron,false,'Evac rail')
@@ -803,10 +803,10 @@ function Deck.throwView(root)
             if r.owner then
                 local rig=rigs[r.owner]
                 local a=r.owner==1 and g.a or g.b
-                local pt=rig.fist or V(a.x,7,a.z)
+                local pt=rig.fist or V(a.x,(a.rise or 0)+7,a.z)
                 local target=C(pt)*A(0,-a.yaw,0)*C(-.44,.88,-.96)
                 local t=math.clamp((g.time-r.lift)/.18,0,1)
-                local pose=C(r.x,1.14,r.z):Lerp(target,t)
+                local pose=C(r.x,(r.rise or 0)+1.14,r.z):Lerp(target,t)
                 origin[i]=pose.Position
                 m:PivotTo(pose*A(.13,.23,.16))
             elseif r.arc then
@@ -814,12 +814,12 @@ function Deck.throwView(root)
                 local phase=math.min(p.limit,p.age/p.duration)
                 local pt=V(Net.point(p,phase))
                 if origin[i] then
-                    pt+=(origin[i]-V(p.x,8.4,p.z))*math.max(0,1-3.2*phase/math.max(.01,p.limit))
+                    pt+=(origin[i]-V(p.x,(p.start or 0)+8.4,p.z))*math.max(0,1-3.2*phase/math.max(.01,p.limit))
                 end
                 m:PivotTo(C(pt)*A(p.age*9,0,p.age*6))
             elseif g.time>=(r.ready or 0) then
                 origin[i]=nil
-                m:PivotTo(C(r.x,1.04,r.z)*A(0,i*.62,0))
+                m:PivotTo(C(r.x,(r.rise or 0)+1.04,r.z)*A(0,i*.62,0))
                 if pick==i or (g.ship and g.ammoCount==0 and not g.a.carry and not pick and g.nearest==i) then
                     outline.Adornee=m;outline.Enabled=true
                 end
@@ -835,7 +835,7 @@ function Deck.throwView(root)
             local t=r.limit*i/17
             local point=V(Net.point(r,t))
             local extra=math.max(0,1-i*3.2/17)
-            if origin[g.a.carry] then point+=(origin[g.a.carry]-V(r.x,8.4,r.z))*extra end
+            if origin[g.a.carry] then point+=(origin[g.a.carry]-V(r.x,(r.start or 0)+8.4,r.z))*extra end
             dot(i,C(point),.29,.29,'FFE062')
         end
         local endPt=V(Net.point(r,r.limit))

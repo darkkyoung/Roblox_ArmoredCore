@@ -10,6 +10,8 @@ local function loadout(t)
         if not integer(t[i],1,i<=3 and 4 or 6) then return end
         result[i]=t[i]
     end
+    if t[6]~=nil and not integer(t[6],1,4) then return end
+    result[6]=t[6]
     return result
 end
 Hub.loadout=loadout
@@ -52,10 +54,14 @@ function Hub.new(C,Net,send)
         self.nextId+=1;m.id=self.nextId
         m.phase='loading';m.age=0;m.ready={};m.lag=0;m.tick=0
         m.input={stick(0),stick(math.pi)}
-        m.g=C.duel(m.kits[1],m.kits[2])
+        if not m.map then
+            local x,y=m.kits[1][6] or 1,m.kits[2][6] or 1
+            m.map=(x==y or math.random(2)==1) and x or y
+        end
+        m.g=C.duel(m.kits[1],m.kits[2],m.map)
         Net.stock(m.g)
         for seat,p in m.players do
-            send(p,'prepare',m.id,seat,m.kits[1],m.kits[2],m.players[3-seat].Name)
+            send(p,'prepare',m.id,seat,m.kits[1],m.kits[2],m.players[3-seat].Name,m.map)
         end
     end
     local function accept(m,seat,v)

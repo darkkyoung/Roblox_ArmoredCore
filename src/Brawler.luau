@@ -357,7 +357,7 @@ local function prepare(model,staged,a,paint,accent)
 		if template.Parent==workspace then template.Parent=rs end
 		local ok,detail=pcall(imported,template,limbs,staged)
 		if ok then
-			print('MECHFIGHT 0.8.8 | D07 imported 14/14 | PBR Normal='..tostring(detail))
+			print('MECHFIGHT 0.9 | D07 imported 14/14 | PBR Normal='..tostring(detail))
 			return detail and 'MESH + PBR + N' or 'MESH + PBR'
 		end
 		discard(staged)
@@ -388,7 +388,7 @@ local function prepare(model,staged,a,paint,accent)
     end
     local painted,normal,w=skin(api,staged)
     if paint and (paint~='B84B16' or accent~='C9BD99') then tint(api,staged,paint,accent,a.variant and 'Varken' or a.id) end
-	print(('MECHFIGHT 0.8.8 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
+	print(('MECHFIGHT 0.9 | %s static=%d fixed=%d PBR=%s Normal=%s Atlas=%dx%d'):format(a and a.frame.code or "D07",counts.static,counts.fixed,tostring(painted),tostring(normal),w,w/2))
 	return painted and (normal and 'MESH + PBR + N' or 'MESH + PBR') or 'MESH'
 end
 
@@ -417,7 +417,7 @@ function Brawler.install(model,a,paint,accent)
 	local ok,style=pcall(prepare,model,staged,a,paint,accent)
 	if not ok then
 		discard(staged)
-		warn('MECHFIGHT 0.8.8 | BASIC',style)
+		warn('MECHFIGHT 0.9 | BASIC',style)
         if a then
             local proxy=table.clone(a)
             proxy.variant=nil
@@ -442,4 +442,5 @@ function Brawler.install(model,a,paint,accent)
 	end
 	return style
 end
+Brawler.unpackField=decode;Brawler.fieldSegment=segment;Brawler.coatField=coat
 return Brawler

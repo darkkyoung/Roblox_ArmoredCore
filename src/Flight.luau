@@ -1,6 +1,6 @@
 -- The escape bay, orbital miniature, and full-size landing pad are distinct sets.
 -- All props belong to this chapter. Restore the player's lighting even on abort.
-local F={duration=13.6}
+local F={duration=29.6,impact=14.2,hatch=19.6,reveal=20.12,halt=26.55}
 local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local sin,cos,pi=math.sin,math.cos,math.pi
 local function group(root,name)
@@ -11,8 +11,9 @@ function F.new(deck,part,h,a,rig,hero,gui)
     local ease=dir.ease
     local start=C(a.x,0,a.z)
     local beginYaw=a.yaw
-    local gap=math.sqrt((16-a.x)^2+(-1203-a.z)^2)
-    local bay=C(16,0,-1203)
+    local dockZ=deck.podDoor.Position.Z-11
+    local gap=math.sqrt((16-a.x)^2+(dockZ-a.z)^2)
+    local bay=C(16,0,dockZ)
     local world=group(deck.root,'Descent')
     local orbit=group(world,'Exosphere')
     local pad=group(world,'Wadi')
@@ -75,6 +76,10 @@ function F.new(deck,part,h,a,rig,hero,gui)
         return adjust
     end
     local closeBay=gate(world,deck.podDoor,bay*C(0,24,11))
+    local locks={}
+    for _,side in {-1,1} do
+        locks[side]=steel(world,'Lock signal',bay*C(side*4.3,11,9.4),2.95,.32,.24,'FF5323',true)
+    end
     for _,side in {-1,1} do
         for j=1,6 do
             steel(world,'Rail',bay*C(3.7*side,1.1+j*2.7,-5.78),6.45,1.12,.61,'263138')
@@ -86,6 +91,14 @@ function F.new(deck,part,h,a,rig,hero,gui)
     local podTemplate=deck.root.Sockets:FindFirstChild('EscapePod')
     do
         local model=podTemplate:Clone()
+        -- Use the same origin and enlarge the exterior lip for D07's arm span.
+        for _,p in model:GetChildren() do
+            if p:IsA('BasePart') and p~=model.PrimaryPart then
+                local localCf=model:GetPivot():ToObjectSpace(p.CFrame)
+                p.Size=V(p.Size.X*1.09,p.Size.Y,p.Size.Z)
+                p.CFrame=model:GetPivot()*C(localCf.Position.X*1.09,localCf.Position.Y,localCf.Position.Z)*localCf.Rotation
+            end
+        end
         model.Name='Forge lifeboat';model.Parent=world
         local door=steel(model,'Seal',C(),15.7,17,1,'A85424')
         local hatch=gate(model,door,model:GetPivot()*C(0,8.5,10))
@@ -125,7 +138,7 @@ function F.new(deck,part,h,a,rig,hero,gui)
                 -- Keep every seal on the same rigid door through separation.
                 local u=math.min(1,open/.89)
                 local spin=ease(u)
-                local y=math.max(8.5+7*u-15.7*u*u,1.12+8.5*cos(spin*pi/2))
+                local y=math.max(7.42+14*u-22*u*u,.94+7.05*cos(spin*pi/2))
                 hatch(ground*C(-18*u,y,10+17*u)*A(0,.39*spin,0)*A(-pi/2*spin,0,0))
             end
             flames.Transparency=1-.85*heat
@@ -236,6 +249,7 @@ function F.new(deck,part,h,a,rig,hero,gui)
         local l=Instance.new('PointLight');l.Color=Color3.fromHex(c);l.Range=range;l.Brightness=b;l.Parent=p
         return l
     end
+    local sensors=fill(0,11,5,'89DDFF',13,0)
     local wash=fill(0,3,9,'FF8534',34,0)
     fill(2,20,31,'FFDDB3',46,2.05)
     fill(20,14,9,'FF964D',28,2.52)
@@ -248,6 +262,7 @@ function F.new(deck,part,h,a,rig,hero,gui)
     local oldTime,oldAmbient=light.ClockTime,light.Ambient
     local self={}
     function self.restore()
+        if not hero.Parent then hero.Parent=deck.root end
         if air then air.Density=oldDensity;air.Haze=oldHaze end
         if air then air.Color=oldColor;air.Decay=oldDecay end
         light.OutdoorAmbient=outside;light.ExposureCompensation=exposure
@@ -279,39 +294,52 @@ function F.new(deck,part,h,a,rig,hero,gui)
         local function cue(u,sound,pitch)
             if not skipped and prev<u and t>=u then h.play(sound,.67,pitch);return true end
         end
-        if t<3.35 then
-            local move=ease(t/1.42)
-            local face=ease((t-1.03)/.96)
+        if t<6.35 then
+            local move=ease(t/1.94)
+            local face=ease((t-1.41)/1.34)
             local yaw=beginYaw*(1-ease(t/.44))+pi*face
             local at=start:Lerp(bay,move)*A(0,-yaw,0)
-            local jolt=dir.shock(t-2.62,.95)*dir.shock(t-3.06,1.38)
+            local launch=ease((t-4.55)/1.6)
+            local jolt=dir.shock(t-3.53,.71)*dir.shock(t-4.62,1.18)*A(.079*launch,0,.009*sin(t*34)*launch)
             local actor=table.clone(a)
             actor.x=at.Position.X;actor.z=at.Position.Z;actor.yaw=yaw;actor.pitch=0
             actor.walk=move*gap+face*7
             actor.vx=0;actor.vz=-16*sin(move*pi);actor.punch=0;actor.guard=false
             rig:draw(actor,dt,0,false)
             local view=at*C(0,11.27+.18*sin(move*19),-1.8)*A(-.09*sin(face*pi),0,.025*sin(move*16))
-            dir.camera(view*jolt,78+7*ease((t-2.94)/.4))
-            closeBay(bay*C(0,24-16*ease((t-2.03)/.59),11))
-            cue(.4,'step',.74);cue(.95,'step',.69);cue(1.92,'servo',.88);cue(2.62,'shell',.57);cue(3.06,'crash',.68)
-            gui.show(gui.sub,t<2.06 and '04   /   강하 포드 진입' or '고정 완료     •     사출')
-            gui.shade.BackgroundTransparency=1-ease((t-3.06)/.29)
-        elseif t<5.6 then
-            if prev<3.35 then
-                hero.Parent=world;rig:cockpit(false)
+            dir.camera(view*jolt,77+10*launch)
+            closeBay(bay*C(0,24-16*ease((t-2.77)/.76),11))
+            for side,bar in locks do
+                bar.Transparency=t<3.53 and 1 or 0
+                bar.Color=Color3.fromHex(t>4.25 and '97F6FF' or 'FF6734')
+                bar.CFrame=bay*C(side*(4.3-1.4*ease((t-3.61)/.48)),11,9.4)
+            end
+            cue(.45,'step',.72);cue(1.17,'step',.66);cue(2.72,'servo',.73)
+            cue(3.53,'shell',.58);cue(4.08,'servo',1.13);cue(4.62,'crash',.65);cue(5.1,'air',.57)
+            gui.show(gui.sub,t<2.75 and '04   /   강하 포드 진입' or t<4.55 and '해치 잠금   /   사출 준비' or '비상 사출')
+            gui.shade.BackgroundTransparency=1-ease((t-5.96)/.39)
+        elseif t<13 then
+            if prev<6.35 then
+                rig:cockpit(false)
+                hero.Parent=nil
                 if air then air.Density=0;air.Haze=0 end
                 light.ClockTime=0;light.Ambient=Color3.fromHex('697893')
             end
-            local q=t-3.35
-            local at=space*C(0,-13-35*q-12*q*q,-37*q)*A(-.11*q,.085*q,.048*sin(q*5))
-            pod.move(at,0,ease((q-.46)/1.3))
-            angle(at*C(22-q*7,36-q*8,49-q*6),at*C(0,5,0),58+6*q,A(0,0,.14-.091*q)*dir.shock(q-1.48,.54))
-            cue(3.45,'air',.65);cue(4.83,'crash',.52)
-            if q>1.8 then gui.shade.BackgroundColor3=Color3.fromHex('FFDAAB') end
-            gui.shade.BackgroundTransparency=ease(q/.15)*(1-ease((q-2)/.25))
+            -- Keep the vehicle in front of the orbital miniature, with only the capsule on camera.
+            local q=(t-6.35)/6.65
+            local heat=ease((q-.32)/.56)
+            local at=space*C(-11*q,-12-47*q-114*q*q,-76*q)*A(-.18*q,.24*q,.054*sin(q*5))
+            pod.move(at,0,heat)
+            local push=ease(q/.93)
+            angle(at*C(37-47*push,47-32*push,69-22*push),at*C(0,5,0),53+13*heat,
+                A(.006*sin(t*32)*heat,0,.13-.24*q)*dir.shock(t-10.57,.54))
+            cue(6.48,'air',.65);cue(9.22,'air',.79);cue(10.57,'crash',.52);cue(12.21,'air',.92)
+            if q>.85 then gui.shade.BackgroundColor3=Color3.fromHex('FFDAAB') end
+            gui.shade.BackgroundTransparency=ease(q/.075)*(1-ease((q-.952)/.048))
         else
-            if prev<5.6 then
+            if prev<13 then
                 self.restore()
+                hero.Parent=nil
                 orbit:Destroy()
                 light.ClockTime=17.58;light.Ambient=Color3.fromHex('645051')
                 light.OutdoorAmbient=Color3.fromHex('BC9885');light.ExposureCompensation=-.12
@@ -319,60 +347,72 @@ function F.new(deck,part,h,a,rig,hero,gui)
                     air.Density=.339;air.Haze=2.41
                     air.Color=Color3.fromHex('FFD0AA');air.Decay=Color3.fromHex('AE7361')
                 end
-                hero.Parent=deck.root;rig.feet={};rig:cockpit(false)
+                rig.feet={};rig:cockpit(false)
             end
-            local impact=t-7.04
+            local impact=t-F.impact
             local left=math.max(0,-impact)
-            local alt=left*108-1.08*ease(impact/.055)
+            local alt=left*138-1.08*ease(impact/.055)
             local at=ground*C(-left*8,alt,-left*11)*A(-.053*left,.07*left,.065*left)
-            local opening=math.max(0,t-7.85)
+            local opening=math.max(0,t-F.hatch)
             pod.move(at,opening,0)
             wash.Brightness=impact>=0 and 4*math.exp(-7*impact) or 0
-            cue(5.71,'air',.6)
-            if cue(7.04,'crash',.52) then
+            cue(13.21,'air',.6)
+            if cue(F.impact,'crash',.52) then
                 for i,c in dust do
                     c:Emit(14)
                     h.puff((ground*A(0,i*.7854,0)*C(0,1,11)).Position,5,2.45)
                 end
             end
-            cue(7.12,'hammer',.61);cue(7.68,'air',.87)
-            if cue(7.85,'shell',.89) then
+            cue(F.impact+.085,'hammer',.61)
+            if cue(17.33,'air',.74) then
+                for _,k in {-1,1} do h.puff((ground*C(7*k,13,9)).Position,7,1.42) end
+            end
+            cue(18.36,'servo',.69);cue(18.98,'shell',.54)
+            if cue(F.hatch,'shell',.89) then
+                h.play('hammer',.58,.81)
                 for _,side in {-1,1} do
                     h.sparks((ground*C(7*side,8,11)).Position,16,h.orange,22)
                     h.puff((ground*C(6*side,5,11)).Position,5,1.81)
                 end
             end
-            if cue(8.74,'crash',.82) then h.puff((ground*C(-18,1,27)).Position,7,2) end
-            local walk=ease((t-8.55)/2.6)
-            local actor=table.clone(a)
-            local pose=ground*C(0,alt+1.14*ease(impact/.055)*(1-ease(walk/.52)),20.25*walk)
-            actor.x=pose.Position.X;actor.z=pose.Position.Z;actor.rise=pose.Position.Y
-            actor.yaw=pi;actor.pitch=0;actor.walk=walk*20.25;actor.dash=0
-            actor.vx=0;actor.vz=walk>=1 and 0 or 11.7*sin(walk*pi)
-            actor.punch=0;actor.guard=false;actor.flash=0;actor.hurt=0
-            rig.clip=dir.sample('Land',math.max(0,impact+.35)*1.37)
-            if skipped then rig.feet={} end
-            rig:draw(actor,dt,0,false)
-            for _,u in {9.28,9.84,10.39,10.94} do
-                if cue(u,'step',.68) and walk>.5 then h.puff(V(actor.x,.43+ground.Position.Y,actor.z),5,1.55) end
+            if cue(F.hatch+.89,'crash',.82) then h.puff((ground*C(-18,1,27)).Position,7,2) end
+            local walk=ease((t-21.28)/(F.halt-21.28))
+            -- The live hero is outside Workspace until the door has cleared the opening.
+            if t>=F.reveal then
+                if not hero.Parent then hero.Parent=deck.root;rig.feet={} end
+                sensors.Brightness=2.3*ease((t-F.reveal)/.47)*(1-ease((t-21.73)/1.38))
+                cue(F.reveal+.17,'servo',.61)
+                local actor=table.clone(a)
+                local pose=ground*C(0,.06*(1-ease(walk/.54)),20.25*walk)
+                actor.x=pose.Position.X;actor.z=pose.Position.Z;actor.rise=pose.Position.Y
+                actor.yaw=pi;actor.pitch=0;actor.walk=walk*20.25;actor.dash=0
+                actor.vx=0;actor.vz=walk>=1 and 0 or 5.76*sin(walk*pi)
+                actor.punch=0;actor.guard=false;actor.flash=0;actor.hurt=0
+                rig.clip=dir.sample('Land',(t-F.reveal)*.96)
+                if skipped then rig.feet={} end
+                rig:draw(actor,dt,0,false)
+                for _,u in {22.73,23.94,25.19} do
+                    if cue(u,'step',.68) then h.puff(V(actor.x,.43+ground.Position.Y,actor.z),5,1.55) end
+                end
+                if t>=F.duration then parked=actor end
             end
-            if t<6.67 then
-                angle(ground*C(40-left*9,14+alt*1.21,56),at*C(0,5,0),68,A(0,0,-.11*left))
-            elseif t<8.58 then
-                local jolt=dir.shock(impact,1.86)*dir.shock(t-7.85,.86)
-                angle(ground*C(19-4*impact,3.2,46-2*impact),ground*C(0,9+left*48,2),51,jolt)
+            if t<13.87 then
+                angle(ground*C(42-left*8,10+alt*1.17,65),at*C(0,5,0),67,A(0,0,-.11*left))
+            elseif t<21.28 then
+                local zoom=ease((impact-.25)/4.9)
+                local jolt=dir.shock(impact,1.62)*dir.shock(t-F.hatch,.96)*dir.shock(t-20.49,.32)
+                angle(ground*C(20-8*zoom,3.15+.1*zoom,62-21*zoom),ground*C(0,9+left*43-.7*zoom,2+3*zoom),57-6*zoom,jolt)
             else
-                -- Root stops at 11.15. Only the dolly moves into report framing.
-                local side=ease((t-11.15)/2.45)
+                local side=ease((t-F.halt)/(F.duration-F.halt))
                 local size=workspace.CurrentCamera.ViewportSize
                 local factor=math.max(1,1.67*size.Y/math.max(1,size.X))
                 local view=ground*C(12-9*walk-10.5*side,3.25+1.6*walk,41+5.5*walk)
                 local aim=ground*C(-9.2*side,8.3-.75*walk,5+15.25*walk)
                 angle(view,aim,math.deg(2*math.atan(math.tan(math.rad((51-10*walk)/2))*factor)))
-                if t>=F.duration then parked=actor;portraitCamera(0) end
+                if t>=F.duration then portraitCamera(0) end
             end
             gui.shade.BackgroundColor3=Color3.fromHex('FFDAAB')
-            gui.shade.BackgroundTransparency=ease((t-5.6)/.24)
+            gui.shade.BackgroundTransparency=ease((t-13)/.19)
         end
         prev=t
     end

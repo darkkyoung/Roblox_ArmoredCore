@@ -37,7 +37,7 @@ if not Run:IsStudio() and game.PlaceId>0 then
     local tp=game:GetService('TeleportService')
     local http=game:GetService('HttpService')
     local location=game:GetService('LocalizationService')
-    local prefix='MF081/'..game.PlaceId..'/'
+    local prefix='MF09/'..game.PlaceId..'/'
     local arena=game.PrivateServerId~='' and game.PrivateServerOwnerId==0 and string.lower(game.PrivateServerId) or nil
     local function teleport(p,id,payload)
         local options=Instance.new('TeleportOptions')

@@ -298,6 +298,7 @@ function Panel.new(player)
 		end
 		local a,b=g.a,g.b
         if practice.Visible then
+            trainingTitle.Text='TRAINING  /  '..(g.arena and g.arena.map.name or 'IRON PIT')
             local dmg=b.maxHp-b.hp
             stats.Text=string.format('피해 %d     %.1f DPS     %.1fs',dmg,dmg/math.max(.1,g.time),g.time)
         end
@@ -389,7 +390,7 @@ function Panel.new(player)
         ammo.Position=UDim2.fromOffset(13,41-3*flashStrength)
         shotAge=math.min(1,shotAge+dt)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.8    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.9    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
@@ -436,7 +437,7 @@ function Panel.new(player)
             title.TextSize=26;title.TextColor3=ink;rule.BackgroundColor3=orange
         end
         if ready then
-            title.Text='MECHFIGHT   /   IRON PIT'
+            title.Text='MECHFIGHT   /   '..(g.arena and g.arena.map.name or 'IRON PIT')
 			note.Text='WASD 이동   •   마우스 조준   •   Q 조준 보조   •   V 시점'
 			start.Text='[ SPACE ]   전투 시작'
 		elseif g.result then

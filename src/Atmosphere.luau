@@ -100,15 +100,21 @@ function Mill.rebind(model,unit)
         c.sole=sole;c.rest=sole.CFrame.Position.Y;c.previous=nil
     end
 end
-function Mill.ground()
+function Mill.ground(arena)
 	for _,c in contacts do
 		local cf=c.sole.CFrame
 		if cf==c.previous then continue end
 		c.previous=cf
 		local p=cf.Position
 		local look=cf.LookVector
-		c.pad.CFrame=CFrame.new(p.X,.084,p.Z)*CFrame.Angles(0,math.atan2(-look.X,-look.Z),0)
-		c.mark.Transparency= .03+.84*math.clamp((p.Y-c.rest)/1.34,0,1)
+		local h=arena and arena:height(p.X,p.Z) or 0
+        if arena then
+            local n=Vector3.new(arena:height(p.X-1,p.Z)-arena:height(p.X+1,p.Z),2,arena:height(p.X,p.Z-1)-arena:height(p.X,p.Z+1)).Unit
+            c.pad.CFrame=CFrame.fromMatrix(Vector3.new(p.X,h+.09,p.Z),look:Cross(n).Unit,n)
+        else
+            c.pad.CFrame=CFrame.new(p.X,.084,p.Z)*CFrame.Angles(0,math.atan2(-look.X,-look.Z),0)
+        end
+		c.mark.Transparency= .03+.84*math.clamp((p.Y-h-c.rest)/1.34,0,1)
 	end
 end
 function Mill.init(scene)
@@ -117,7 +123,7 @@ function Mill.init(scene)
 	-- Older Studio builds lack this property. LightingStyle and shadows live in the place.
 	local lighting=game:GetService('Lighting')
 	local ao=pcall(function() lighting.AmbientOcclusionIntensity=1.15 end)
-	print('MECHFIGHT 0.8.8 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
+	print('MECHFIGHT 0.9 | Iron Pit',lighting.LightingStyle,'contacts',#contacts,'AO control',ao)
 	for _,p in scene:WaitForChild('HotWorks'):GetChildren() do
 		if p.Name=='Diffuser' then
 			-- Sparse suspended dust under the high-bay fixtures.

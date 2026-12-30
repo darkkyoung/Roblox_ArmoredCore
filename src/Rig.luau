@@ -114,6 +114,15 @@ function Rig:draw(m,delta,ko,staging)
 		local drift=foot.pos-neutral
 		if drift.Magnitude>3.55 then foot.pos=neutral+drift.Unit*3.55;foot.start=foot.pos end
 		local ankle=foot.pos+V(0,lift,0)
+        local slope=A(0,0,0)
+        if m.arena then
+            local a=m.arena
+            local x,z=ankle.X,ankle.Z
+            ankle=V(x,a:height(x,z)+1+lift,z)
+            local n=V(a:height(x-1,z)-a:height(x+1,z),2,a:height(x,z-1)-a:height(x,z+1)).Unit
+            local up=root:VectorToObjectSpace(n)
+            slope=A(math.atan2(up.Z,up.Y),0,-math.asin(math.clamp(up.X,-1,1)))
+        end
 		local hip=(root*C(side*1.87,6.24-down*.86,0)).Position
 		local mid=(ankle+hip)*.5
 		local bone=ankle-hip
@@ -122,7 +131,7 @@ function Rig:draw(m,delta,ko,staging)
 		local knee=mid-(dir.Magnitude>.01 and dir.Unit or -root.LookVector)*k
 		self:pose('Thigh'..id,segment(hip,knee,root))
 		self:pose('Shin'..id,segment(knee,ankle,root))
-		self:pose('Boot'..id,C(ankle)*root.Rotation*A(-lift*.12,0,0))
+		self:pose('Boot'..id,C(ankle)*root.Rotation*slope*A(-lift*.12,0,0))
 		local arm=torso*C(side*4.12,.53,0)*A(.07*speed*side*sin(phase)+(side==1 and (wind*.5-slam*.48) or recoil*.09)-guard*.76,0,0)
 		if pose then arm=arm*A(math.rad(pose[side<0 and 10 or 11]),0,math.rad(side*pose[12])) end
         if side==1 then

@@ -32,10 +32,10 @@ advance(340,{z=1,yaw=0})
 assert(a.z>=D.z(144))
 advance(1,{punch=true,yaw=0});advance(140,{})
 assert(s.repaired and a.hp==a.maxHp)
-walk(0,160);walk(80,160);walk(80,300);assert(s.cut=='refit')
+walk(0,160);walk(0,300);assert(s.cut=='refit')
 s.cut=nil;s:equip()
 assert(s.ammo==10 and #s.actors==3 and a.rid==1)
-walk(80,360);walk(0,360);walk(0,426);advance(100,{yaw=0})
+walk(0,360);walk(0,426);advance(100,{yaw=0})
 assert(s:target() and s:target().infantry)
 advance(250,{fire=true,pitch=.38})
 assert(s.ammo==0 and not s.rangeClear)
@@ -86,6 +86,19 @@ for i=1,7000 do
     local d,t=M.relative(a,b)
     advance(1,{yaw=a.yaw+t,tracking=true,z=d>12 and 1 or 0,fire=d>15,punch=d<15})
 end
+assert(s.phase=='relief' and s.cp==3 and not s.exit.open and #s.actors==3)
+assert(not s:target() and s.actors[2].arrival and s.actors[3].arrival)
+advance(365,{})
+assert(s.actors[2].arrival==nil and s.actors[3].arrival and not s.exit.open)
+for i=1,8000 do
+    local b=s:target()
+    if s.phase=='exit' or s.dead then break end
+    if b then
+        local d,t=M.relative(a,b)
+        advance(1,{yaw=a.yaw+t,tracking=true,z=d>12 and 1 or 0,fire=d>15,punch=d<15})
+    else advance(1,{}) end
+end
+assert(s.actors[2].hp==0 and s.actors[3].hp==0)
 assert(s.phase=='exit' and s.exit.open and s.cp==4 and not s.dead)
-walk(0,655);walk(0,724);walk(16,790);assert(s.cut=='drop')
-print('PASS rush, dodge, guard, tracking, BREAKER KO and evacuation')
+walk(0,655);walk(0,703);walk(16,D.apron);assert(s.cut=='drop')
+print('PASS rush, dodge, guard, tracking, BREAKER KO, reinforcements and evacuation')

@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.8';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.9';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
@@ -34,6 +34,7 @@ local scene=workspace:WaitForChild('Foundry')
 local Deck=require(RS:WaitForChild('CargoDeck'))
 if not game:IsLoaded() then game.Loaded:Wait() end
 local sight=game.PlaceId and Deck.sight(scene)
+local Field=game.PlaceId and require(RS:WaitForChild('FieldView'))
 local throwable
 local shell=scene:WaitForChild('Foundry07')
 local Brawler=require(RS:WaitForChild('Brawler'))
@@ -121,7 +122,7 @@ local function burst(pos,dir,tint,radius)
 		effect(CFrame.lookAt(pos,pos+tangent),V(0,0,0),i%2==0 and white or tint,radius*(i==0 and 2.8 or rng:NextNumber(.65,1.6)),radius*.107,.093)
 	end
 end
-local function animateFX(dt)
+local function animateFX(dt,arena)
     local cameraFrame=workspace.CurrentCamera.CFrame
 	for _,e in effects do
 		if e.life<=0 then continue end
@@ -131,8 +132,9 @@ local function animateFX(dt)
 		local t=1-e.life/e.full
 		if e.v.Magnitude>.001 then
 			e.v-=V(0,(e.chip and 78 or 61)*dt,0);e.pos+=e.v*dt
-			if e.pos.Y<.12 and e.v.Y<0 then
-				e.pos=V(e.pos.X,.13,e.pos.Z)
+			local floor=arena and arena:height(e.pos.X,e.pos.Z) or 0
+            if e.pos.Y<floor+.12 and e.v.Y<0 then
+				e.pos=V(e.pos.X,floor+.13,e.pos.Z)
 				e.v=V(.67*e.v.X,-.34*e.v.Y,.67*e.v.Z)
 				if e.bounced then e.life=0;f.Transparency=1;continue end
 				e.bounced=true
@@ -182,7 +184,7 @@ local function clear()
 	table.clear(held);punch=false;dash=false
 end
 local function reset()
-	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;pitch=0;shake=0;kick=0;fovKick=0
+	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent,dock.map);lag=0;ko=0;yaw=0;pitch=0;shake=0;kick=0;fovKick=0
 	Net.stock(g)
     if throwable then throwable.close();throwable=nil end
     if sight then sight() end
@@ -212,7 +214,7 @@ local function embark(callback)
     local a=g.a
     rigs[1].feet={};rigs[1].rendered=false;rigs[1]:draw(a,.016,0,false)
     local ok,b=pcall(function()
-        local root=C(a.x,0,a.z)*A(0,-a.yaw,0)
+        local root=C(a.x,a.rise or 0,a.z)*A(0,-a.yaw,0)
         return Board.new(root,Players.LocalPlayer,require(RS.CargoDeck).part,play,rigs[1],a)
     end)
     if not ok then warn(b);callback();return end
@@ -235,10 +237,20 @@ local function fitRival(index,enemy,paint,mark)
     rival:Destroy()
     rival=model;model.Parent=scene;rigs[2]=rig;installed=index
 end
+local function mount(view)
+    if not Field then return end
+    local screen=curtain()
+    screen:FindFirstChildOfClass('TextLabel').Text='MECHFIGHT    /    '..view.arena.map.name..'    ·    전장 준비 중'
+    local ok,err=pcall(Field.load,scene,view.arena)
+    screen:Destroy()
+    if not ok then Field.close();error(err) end
+end
 dock.prepare=function(index)
     fitRival(index,Combat.new(nil,nil,nil,index).b,'932F27','F5F4EB')
+    mount(Combat.new(nil,nil,nil,index,dock.map))
 end
 local function returnHome(garage)
+    if Field then Field.close() end
     Board.inset(nil)
     if boarding then boarding.movie.close();boarding=nil end
     match=nil
@@ -259,6 +271,7 @@ ui.refit=function(garage)
     if dedicated then dock:setQueue('격납고 복귀 중…',false) end
 end
 dock.join=function(build)
+    build=table.clone(build);build[6]=dock.map
     if not online then wire:FireServer('join',0,table.clone(build));return end
     local slots={}
     for i=1,4 do slots[i]=dock.slots[i] or false end
@@ -282,7 +295,7 @@ local notices={
     invalid='장비를 다시 선택해줘',cancel='대전 취소',
 }
 local playStory
-local function receive(kind,id,x,y,z,name)
+local function receive(kind,id,x,y,z,name,map)
     if kind=='saveFailed' then dock:message('챕터 저장 실패  ·  이번 접속에서만 유지');return end
     if kind=='resumeChapter' then checkpoint=id;return end
     if kind=='progress' then
@@ -311,6 +324,8 @@ local function receive(kind,id,x,y,z,name)
         if x.bot then dock.opponent=x.bot end
         dock.slots=x.slots or {}
         if x.kit then
+            dock.map=x.kit[6] or dock.map
+            x.kit=table.clone(x.kit);x.kit[6]=nil
             if not dock:updateBuild(x.kit) then
                 if dedicated then wire:FireServer('fault',0) end
                 return
@@ -346,9 +361,10 @@ local function receive(kind,id,x,y,z,name)
         local state={id=id,seat=x,seq=0,elapsed=0,history={},loading=true}
         match=state
         dock:setQueue('상대 기체 준비 중…',false)
-        local view=Net.view(Combat,x,y,z)
+        local view=Net.view(Combat,x,y,z,map or 1)
         local other=x==1 and z or y
         local ok,err=pcall(fitRival,'P'..table.concat(other,'-'),view.b,dock:colors(other))
+        if ok and match==state and not state.aborted then ok,err=pcall(mount,view) end
         state.loading=false
         if match~=state then return end
         if state.aborted or not ok then
@@ -461,8 +477,8 @@ local function event(e,actor,session)
 	local near=a==g.a
     local inside=session and session.inside or not session and first
 	local dir=V(sin(a.yaw),0,-cos(a.yaw))
-	local pos=V(a.x,7.55,a.z)
-	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
+	local pos=V(a.x,(a.rise or 0)+7.55,a.z)
+	local vol=near and 1 or clamp(32/(pos-V(g.a.x,(g.a.rise or 0)+7.55,g.a.z)).Magnitude,.18,.84)
 	local model=actor or rigs[a.id]
 	local k=e.kind
     if k=='lift' then play('servo',.54*vol,.73)
@@ -502,11 +518,11 @@ local function event(e,actor,session)
 		play('cannon',.28*vol,a.rid==2 and 1.17 or .9)
 		if near then shake=math.max(shake,.14);kick+=.004 end
 	elseif k=='step' then
-		local boot=V(a.x,.34,a.z)+V(cos(a.yaw),0,sin(a.yaw))*(a.steps%2==0 and 2.2 or -2.2)
+		local boot=V(a.x,(a.rise or 0)+.34,a.z)+V(cos(a.yaw),0,sin(a.yaw))*(a.steps%2==0 and 2.2 or -2.2)
 		puff(boot,4,1.3);play('step',.46*vol,.71);play('servo',.074*vol,.86)
 		if near then shake=math.max(shake,.22) end
 	elseif k=='dash' then
-		puff(V(a.x,1,a.z),11,2.2);play('air',.52*vol,.77);play('servo',.39*vol,.65);sparks(V(a.x,.47,a.z),18,orange,17)
+		puff(V(a.x,(a.rise or 0)+1,a.z),11,2.2);play('air',.52*vol,.77);play('servo',.39*vol,.65);sparks(V(a.x,(a.rise or 0)+.47,a.z),18,orange,17)
 		if near then fovKick=8;shake=.39 end
 	elseif k=='wind' then
 		play('servo',.42*vol,.87);play('air',.24*vol,1.31)
@@ -514,10 +530,10 @@ local function event(e,actor,session)
 		if b and a.mid==3 then
             sparks(model.fist,19,orange,22);play('ring',.27,1.63);shake=.36;flare(model.fist,2.8)
         elseif b then
-            local contact=(V(b.x,7.9,b.z)-dir*3.2):Lerp(model.fist,.31)
+            local contact=(V(b.x,(b.rise or 0)+7.9,b.z)-dir*3.2):Lerp(model.fist,.31)
 			sparks(contact,42,orange,36);flare(contact,6.4);puff(contact,8,1.88)
 			burst(contact,dir,orange,3.3);shards(contact,13,dir*-1)
-			puff(V(b.x,.36,b.z),7,1.78)
+			puff(V(b.x,(b.rise or 0)+.36,b.z),7,1.78)
 			play('hammer',.79*vol,a.mid==2 and .62 or a.mid==4 and .71 or .82);play('shell',.6*vol,.63)
 			shake=1.38;kick=near and -.037 or .078;fovKick=-3
 		else play('air',.39*vol,.84) end
@@ -533,7 +549,7 @@ local function event(e,actor,session)
                 if c then sparks(c.Position+c.LookVector*5+c.RightVector*(g.time%2>1 and 1.6 or -1.6),blocked and 14 or 7,blocked and blue or orange,12) end
             end
         end
-		if k~='hit' then local posBlock=V(b.x,8,b.z)-dir*4
+		if k~='hit' then local posBlock=V(b.x,(b.rise or 0)+8,b.z)-dir*4
 			sparks(posBlock,20,blue,22);burst(posBlock,dir,blue,2)
 			play('ring',k=='parry' and .74 or .34,k=='parry' and 1.44 or 1.09) end
 	elseif k=='hot' then puff(pos,10,1.36);play('air',.68*vol,.66)
@@ -556,7 +572,7 @@ local function camera(dt,d,a,view,motor,rig,depth)
 	local active=motor~=nil or not paused and not ready and not g.count and not g.result and not Gui.MenuIsOpen
 	Input.MouseBehavior=active and Enum.MouseBehavior.LockCenter or Enum.MouseBehavior.Default
 	Input.MouseIconEnabled=not active
-	local face=C(a.x,0,a.z)*A(0,-a.yaw,0)
+	local face=C(a.x,a.rise or 0,a.z)*A(0,-a.yaw,0)
 	local step=math.min(1,math.sqrt(a.vx*a.vx+a.vz*a.vz)/20)
 	local bounce=math.abs(cos(a.walk*math.pi/6.4))*step
 	local blend=clamp((34-d)/22,0,1)
@@ -575,16 +591,18 @@ local function camera(dt,d,a,view,motor,rig,depth)
     -- Keep the camera in front of the two casting mouths and the valve banks.
 	if not first then
 		local dx,dz=at.X-a.x,at.Z-a.z
-		local fraction=motor and motor.trace(a.x,a.z,dx,dz,2.65) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
+		local fraction=motor and motor.trace(a.x,a.z,dx,dz,2.65) or a.arena and math.min(a.arena:limit(a.x,a.z,dx,dz,1.7),(a.arena:trace(a.x,a.z,dx,dz,1.6,11+a.rise,at.Y))) or math.min(1,(74-math.sign(dx)*a.x)/math.max(.001,math.abs(dx)),(85-math.sign(dz)*a.z)/math.max(.001,math.abs(dz)))
         cameraClearance=math.min(fraction,cameraClearance+(fraction-cameraClearance)*(1-math.exp(-dt*12)))
         if cameraClearance<1 then
-            at=V(a.x+dx*cameraClearance,math.min(motor and 16.5 or 27,math.max(at.Y,17*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
+            at=V(a.x+dx*cameraClearance,math.min(motor and 16.5 or 27+(a.rise or 0),math.max(at.Y,(17+(a.rise or 0))*(1-cameraClearance))+5*(1-cameraClearance)),a.z+dz*cameraClearance)
         end
+        if a.arena then at=V(at.X,math.max(at.Y,a.arena:height(at.X,at.Z)+2),at.Z) end
     else
         cameraClearance=1
 	end
 	-- Hide only scenery behind the pilot that crosses the chase camera ray.
-	local _,block=Combat.trace(a.x,a.z,at.X-a.x,at.Z-a.z,3.8)
+	local _,block
+    if not a.arena then _,block=Combat.trace(a.x,a.z,at.X-a.x,at.Z-a.z,3.8) end
 	for _,r in occluded do
 		local fade=not first and block~=nil and block.x==r.x and block.z==r.z
 		if fade~=r.fade then
@@ -608,11 +626,11 @@ local function victoryShot(winner,other)
         local yaw=winner.yaw+delta
         local dx,dz=sin(yaw),-cos(yaw)
         local x,z=winner.x+dx*26,winner.z+dz*26
-        local distance=Combat.trace(winner.x,winner.z,dx*26,dz*26,2.3)
+        local distance=g.arena and g.arena:trace(winner.x,winner.z,dx*26,dz*26,2.3) or Combat.trace(winner.x,winner.z,dx*26,dz*26,2.3)
         local ox,oz=other.x-winner.x,other.z-winner.z
         local along=clamp(ox*dx+oz*dz,0,26)
         local gap=math.sqrt((ox-dx*along)^2+(oz-dz*along)^2)
-        local wall=math.min(73-math.abs(x),85-math.abs(z))
+        local wall=g.arena and (g.arena:limit(winner.x,winner.z,dx*26,dz*26,1)-1)*26 or math.min(73-math.abs(x),85-math.abs(z))
         local merit=math.min(0,wall)*5+distance*110+math.min(gap,10)*4-math.abs(delta)*3
         if merit>score then score=merit;best=yaw end
     end
@@ -671,7 +689,7 @@ local function podium(dt)
         if before<1.13 and ko>=1.13 then
             play('shell',.38,.73);play('air',.29,.84)
             for _,side in {-1,1} do
-                local root=C(champion.x,9.38,champion.z)*A(0,-g.podium,0)
+                local root=C(champion.x,(champion.rise or 0)+9.38,champion.z)*A(0,-g.podium,0)
                 puff((root*C(side*4,0,1.69)).Position,4,1.28)
             end
         end
@@ -685,21 +703,22 @@ local function podiumCamera()
     local u=clamp(ko/2.45,0,1)
     u=1-(1-u)^3
     local m=g.result=='LOSS' and g.b or g.a
-    local spot=V(m.x,4.48,m.z)
+    local spot=V(m.x,(m.rise or 0)+4.48,m.z)
     local yaw=g.podium
     local dist=25.7-3.8*u
-    local eye=V(m.x+sin(yaw)*dist,9.72-4.54*u,m.z-cos(yaw)*dist)
+    local eye=V(m.x+sin(yaw)*dist,(m.rise or 0)+9.72-4.54*u,m.z-cos(yaw)*dist)
     local fov=math.max(49-2*u,math.deg(2*math.atan(.43*size.Y/math.max(size.X,1))))
     if g.result=='DRAW' then
         local x,z=(g.a.x+g.b.x)*.5,(g.a.z+g.b.z)*.5
         local span=Combat.relative(g.a,g.b)
-        spot=V(x,4,z)
+        spot=V(x,4+(g.arena and g.arena:height(x,z) or 0),z)
         -- A high oblique view for a close double KO. Use a pulled back
         -- overhead framing for long-distance equal armour decisions.
         local range=math.min(53,24+span*.48)
         eye=V(x*.68,range,z*.68+8)
         fov=clamp(math.deg(2*math.atan((span*.65+15)/range)),64,114)
     end
+    if g.arena then eye=V(eye.X,math.max(eye.Y,g.arena:height(eye.X,eye.Z)+2),eye.Z) end
     cam.CameraType=Enum.CameraType.Scriptable
     cam.CFrame=CFrame.lookAt(eye,spot)
     cam.Focus=C(spot);cam.FieldOfView=fov
@@ -742,6 +761,7 @@ local function networkFrame(dt)
             for _,k in {'x','z','walk','spin'} do target[k]=last[k]+(target[k]-last[k])*weight end
             target.yaw=Combat.wrap(last.yaw+Combat.wrap(target.yaw-last.yaw)*weight)
         end
+        if target.arena then target.rise=target.arena:height(target.x,target.z) end
         m[index]=target
         return target
     end
@@ -752,7 +772,9 @@ local function networkFrame(dt)
     if m.latency and g.stop<=0 and other.stun<=0 and other.dash<=0 and other.punch<=0 then
         local lead=math.min(m.latency/2000,.05)
         local x,z=other.vx*lead,other.vz*lead
-        if Combat.trace(other.x,other.z,x,z,4.8)==1 then
+        if other.arena then
+            other.x+=x;other.z+=z;other.arena:clip(other)
+        elseif Combat.trace(other.x,other.z,x,z,4.8)==1 then
             other.x=clamp(other.x+x,-67,67);other.z=clamp(other.z+z,-81,81)
         end
     end
@@ -876,7 +898,7 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
         if not rig.rendered or rig.showYaw~=dock.yaw then
             rig.feet={};rig.rendered=false;rig.showYaw=dock.yaw
             local preview=table.clone(g.a)
-            preview.x=24;preview.z=406;preview.yaw=dock.yaw
+            preview.arena=nil;preview.rise=0;preview.x=24;preview.z=406;preview.yaw=dock.yaw
             rig:draw(preview,dt,0,true)
             Mill.ground()
         end
@@ -902,26 +924,34 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 	end
 	if g.result then pilotPose,enemyPose=podium(dt) end
 	rigs[1]:draw(pilotPose,dt,ko,ready);rigs[2]:draw(enemyPose,dt,ko,ready)
-	Mill.ground()
+	Mill.ground(g.arena)
 	light.Brightness*=math.exp(-dt*24)
 	ventTimer-=dt
 	if ventTimer<=0 then
 		ventTimer=.12
 		for _,m in {g.a,g.b} do
 			if m.hot or m.hp<310 then
-				local origin=C(m.x,0,m.z)*A(0,-m.yaw,0)
+				local origin=C(m.x,m.rise or 0,m.z)*A(0,-m.yaw,0)
 				puff(origin:PointToWorldSpace(V(2.4,m.hp<=0 and 7 or 11.7,2)),2,m.hp<=0 and 2.5 or 1.12)
 			end
 		end
 	end
 	for _,e in g.events do event(e) end
-	table.clear(g.events);animateFX(dt)
+	if Field then
+        Field.sync(g.arena,function(pos,broken)
+            sparks(pos,broken and 19 or 3,orange,18)
+            if broken then
+                puff(pos,14,2.4);shards(pos,23,V(0,1,0));play('crash',.57,.79)
+            end
+        end)
+    end
+    table.clear(g.events);animateFX(dt,g.arena)
     updateFlights(g)
 	local d,angle=Combat.relative(pilotPose,enemyPose)
     g.assist=tracking and not melee and Combat.assist(pilotPose,enemyPose)
     if g.result then podiumCamera() else camera(dt,d,pilotPose) end
 	if sight then
-        if not first and not g.result and not ready then sight(workspace.CurrentCamera.CFrame.Position,V(pilotPose.x,9,pilotPose.z)) else sight() end
+        if not g.arena and not first and not g.result and not ready then sight(workspace.CurrentCamera.CFrame.Position,V(pilotPose.x,9,pilotPose.z)) else sight() end
         if g.result or ready then
             if throwable then throwable.close();throwable=nil end
         elseif g.scrap then
@@ -929,10 +959,10 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
             throwable.paint(Net,Combat,g,rigs,first,pilotPose)
         end
     end
-    local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
-	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
+    local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.sight(g.a,g.b)==1
+	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.sight(g.a,g.b)==1 end
     clearShot=clearShot and d<=g.a.gun.reach
-    if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
+    if melee then clearShot=d<=g.a.tool.reach and math.abs(angle)<.83 and Combat.sight(g.a,g.b)==1 end
 	ui:update(g,d,first,tracking,ready,paused,dt,clearShot and Combat.vertical(pilotPose,enemyPose,d,melee),g.time,melee,changeTime,detailed)
 end)
 

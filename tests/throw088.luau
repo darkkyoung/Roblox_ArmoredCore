@@ -38,14 +38,14 @@ local function press(user,seq,yaw)
     hub:step(1/30)
 end
 press(l,1,0);assert(not g.a.carry)
-g.a.x=-14;g.a.z=40
-g.b.x=-14;g.b.z=33
+g.a.x=16;g.a.z=47
+g.b.x=16;g.b.z=40
 press(l,2,0);press(r,1,math.pi)
 assert(g.a.carry==1 and not g.b.carry and g.scrap[1].owner==1)
-local view=Net.view(C,2,one,one)
+local view=Net.view(C,2,one,one,m.map)
 Net.receive(view,2,log[r].state[1])
 assert(view.b.carry==1 and view.scrap[1].owner==2)
-g.b.z=-9
+g.b.z=-2
 for i=1,9 do hub:step(1/30) end
 press(l,3,0);assert(g.scrap[1].arc and not g.a.carry)
 for i=1,33 do hub:step(1/30) end

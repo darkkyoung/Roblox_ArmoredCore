@@ -4,23 +4,19 @@ local function z(s) return -400-s end
 D.z=z
 D.tiles={
  {-1,0,1},{-1,0,1},{-1,0,1},
- {0},{-1,0,1,2},{2},{2,3},{1,2,3},{1,2,3},
- {0,1,2},{0},{-1,0},{0},
+ {0},{0},{0},{0},{-1,0,1},{-1,0,1},
+ {0},{0},{-1,0},{0},
  {-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},{-2,-1,0,1,2},
- {0},{0,1},{-2,-1,0,1,2},{-2,-1,0,1,2}
+ {0},{-2,-1,0,1,2},{-2,-1,0,1,2}
 }
--- Each hatch is set into a closed edge of a deck tile. The wall remains
--- authoritative for projectiles and pilots while the boarding party crosses.
-D.bays={
-    {x=40,d=180,dir=-1,trigger=111,finish=156},
-    {x=80,d=140,dir=1,trigger=129,finish=164},
-    {x=-20,d=400,dir=1,trigger=350,finish=-1,side=true},
-}
+D.bays={}
+D.pod=751
+D.apron=D.pod-13
 D.lifts={{-23,639},{23,639}}
-D.route={{0,80},{0,160},{80,160},{80,300},{80,360},{0,360},{0,490},{0,570},{0,725},{16,790}}
-D.checkpoints={{0,35},{80,300},{0,529},{0,649}}
+D.route={{0,96},{0,153},{0,228},{0,300},{0,358},{0,411},{0,482},{0,529},{0,702},{16,D.apron}}
+D.checkpoints={{0,35},{0,300},{0,529},{0,649}}
 D.supplies={{0,153,'repair'},{-76,567,'ammo'},{72,619,'repair'}}
-D.cargo={{-40,540},{40,540},{-40,608},{40,608},{-38,28},{39,58},{-36,86},{43,8},{123,319},{44,291}}
+D.cargo={{-40,540},{40,540},{-40,608},{40,608},{-38,28},{39,58},{-36,86},{43,8},{42,319},{-42,291}}
 function D.layout()
     local map,boxes={},{}
     for i,row in D.tiles do
@@ -37,7 +33,7 @@ function D.layout()
             end
         end
     end
-    table.insert(boxes,{x=40,z=z(340),w=20,h=1,wall=true})
+
     for _,p in D.cargo do table.insert(boxes,{x=p[1],z=z(p[2]),w=7,h=8}) end
     return boxes
 end
@@ -92,7 +88,7 @@ function D.start(M,cp)
         return b
     end
     s.debris=gate(0,110,20,cp>1)
-    s.shop=gate(80,340,20,cp>1)
+    s.shop=gate(0,340,20,cp>1)
     s.exit=gate(0,660,20,cp==4)
     s.entry=gate(0,500,20,cp~=3)
     for _,p in D.supplies do
@@ -132,6 +128,24 @@ function D.start(M,cp)
         self.chief=self:add(0,611,870,'12 / BREAKER','boss')
         self:target()
     end
+    function s:secondWave()
+        self.phase='relief';self.lessons=nil;self.volley=nil
+        self.reinforce=g.time;self.wait=nil
+        self.ammo=math.min(96,self.ammo+36)
+        a.hp=math.min(a.maxHp,a.hp+230)
+        self.notice='후방 격벽 경보   /   증원 2대   ·   긴급 수리 및 보급';self.untilTime=g.time+2.65
+        for i,role in {'light','support'} do
+            local b=self:add(0,682,i==1 and 380 or 340,i==1 and '03 / LANCER' or '07 / WARDEN',role)
+            b.arrival=0;b.delay=i==1 and .85 or 1.86
+            b.lane=i==1 and -1 or 1
+            b.profile.range=i==1 and 12 or 40
+            b.profile.strafe=i==1 and .19 or .45
+            b.profile.fireDuty=i==1 and 0 or .33
+            b.profile.meleePct=i==1 and 30 or 17
+            b.profile.rangedPct=34
+            b.profile.rangedDelay=.23
+        end
+    end
     function s:equip()
         self.route=5;self.phase='armed';self.shop.open=true;self.cp=2
         self.ammo=10
@@ -143,6 +157,16 @@ function D.start(M,cp)
     end
     if cp==2 then s:equip() elseif cp==3 then s:boss() end
     local function enter(m,pos,h)
+        if not m.infantry then
+            m.arrival+=h
+            local t=math.clamp((m.arrival-m.delay)/1.74,0,1)
+            local f=t*t*(3-2*t)
+            m.x=m.lane*(7+7*f);m.z=z(682-46*f)
+            m.yaw=math.pi-m.lane*.15;m.walk=46*f
+            m.vz=158.62*t*(1-t)
+            if t>=1 then m.arrival=nil;m.vz=0;m.steps=math.floor(m.walk/6.4) end
+            return
+        end
         if pos<366 and m.arrival==0 then return end
         m.arrival+=h
         local u=math.clamp((m.arrival-.18*math.abs(m.lane))/1.14,0,1)
@@ -256,12 +280,14 @@ function D.start(M,cp)
         for _,m in active do
             if m.hp<=0 then
                 table.insert(g.events,{kind='ko',a=m});m.down=g.time
-                if m.kind=='boss' then
-                    self.phase='exit';self.lessons=nil;self.exit.open=true;self.route=9;self.cp=4
-                end
+                if m.kind=='boss' and a.hp>0 then self:secondWave() end
             end
         end
         if a.hp<=0 then self.dead=true;table.insert(g.events,{kind='ko',a=a});return end
+        if self.phase=='relief' and cleared() then
+            self.phase='exit';self.exit.open=true;self.route=9;self.cp=4
+            self.notice='격벽 개방   /   04번 강하 포드';self.untilTime=g.time+1.7
+        end
         local learned=self.lessons
         if learned and not self.wait then
             local chief=self.chief
@@ -282,19 +308,18 @@ function D.start(M,cp)
         local p=D.route[self.route]
         if p and near(a,p[1],p[2],19) then self.route+=1 end
         if cargo then
-            if pos>=182 or a.x>64 and pos>140 then self.route=4
-            elseif pos>=143 then self.route=3
-            elseif pos>=102 then self.route=2 end
+            if not self.debris.open then self.route=1
+            elseif not self.repaired then self.route=2
+            elseif pos<207 then self.route=3 else self.route=4 end
         elseif self.phase=='armed' then
-            if pos>475 then self.route=8
-            elseif pos>380 or a.x<14 and pos>340 then self.route=7
-            elseif pos>345 then self.route=6 end
+            if self.rangeClear then self.route=pos<458 and 7 or 8
+            else self.route=pos<340 and 5 or 6 end
         end
-        if cargo and self.repaired and near(a,80,300,16) then
+        if cargo and self.repaired and (near(a,0,300,16) or pos>310 and math.abs(a.x)<15) then
             self.cut='refit'
         elseif self.phase=='armed' and self.rangeClear and pos>520 then
             self.cp=3;self.cut='intro';table.clear(g.salvos);self.ammo=math.max(36,self.ammo)
-        elseif self.phase=='exit' and near(a,16,790,10) then self.cut='drop' end
+        elseif self.phase=='exit' and near(a,16,D.apron,10) then self.cut='drop' end
         self:target()
     end
     s:target()

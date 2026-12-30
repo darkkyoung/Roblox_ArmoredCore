@@ -51,6 +51,8 @@ for _,p in {l,r} do
     assert(prep[1]==(p==l and 1 or 2) and prep[2][4]==3 and prep[3][5]==6)
 end
 local g=m.g
+-- The spawn blocks now protect the centre. Use the east firing alley.
+g.a.x=19;g.b.x=19
 assert(not g.b.profile and g.b.maxHp==1260 and g.b.tool==C.tools[2])
 hub:message(l,'input',m.id,{seq=1,x=0,z=0,yaw=0/0,fire=true})
 hub:message(l,'input',m.id,{seq=1,x=2,z=0,yaw=0})
@@ -63,8 +65,8 @@ hub:message(l,'input',m.id,input(1,-1))
 hub:step(1/30)
 assert(g.a.hp==1000 and g.b.hp==1241 and g.a.vx>0 and not m.input[1].lock)
 assert(second.g.a.hp==1000 and second.g.b.hp==1260)
-local lview=Net.view(C,1,one,two)
-local rview=Net.view(C,2,one,two)
+local lview=Net.view(C,1,one,two,m.map)
+local rview=Net.view(C,2,one,two,m.map)
 Net.receive(lview,1,msg[l].state[1]);Net.receive(rview,2,msg[r].state[1])
 assert(lview.a.x==rview.b.x and lview.b.hp==rview.a.hp)
 assert(lview.events[1].a==lview.a and rview.events[1].a==rview.b)
@@ -83,8 +85,8 @@ for w=1,4 do
     local A,B={2,w,w,1,1},{2,1,1,2,2}
     hub,msg=fixture()
     m=pair(hub,l,r,A,B);ready(hub,m)
-    local a,b=Net.view(C,1,A,B),Net.view(C,2,A,B)
-    m.g.b.z=35
+    local a,b=Net.view(C,1,A,B,m.map),Net.view(C,2,A,B,m.map)
+    m.g.b.z=35;m.g.a.x=19;m.g.b.x=19
     local last
     for tick=1,1500 do
         local v=input(tick)
@@ -142,7 +144,7 @@ assert(math.abs(m.g.a.yaw-angle)<1e-6 and m.g.b.hp==1260)
 print('PASS assist cone, range, cover, 25% mouse reduction, melee track and ranged no auto-rotation')
 -- Two 30 Hz input streams with 50 ms and 100 ms of one-way delay. Reconcile at rest.
 hub,msg=fixture();m=pair(hub,l,r);ready(hub,m)
-local views={Net.view(C,1,one,two),Net.view(C,2,one,two)}
+local views={Net.view(C,1,one,two,m.map),Net.view(C,2,one,two,m.map)}
 local queue,history,ack={},{ {},{} },{0,0}
 local function enqueue(t,action)
     queue[t]=queue[t] or {}
@@ -187,6 +189,7 @@ print('PASS asymmetric simulated input/snapshot delay, movement reconciliation a
 
 hub,msg=fixture()
 m=pair(hub,l,r,one,one);ready(hub,m)
+m.g.a.x=19;m.g.b.x=19
 for _,pitch in {0/0,math.huge,1.5,-2,'0'} do
     local bad=input(1);bad.pitch=pitch;bad.hold=true
     hub:message(l,'input',m.id,bad)
@@ -194,7 +197,7 @@ for _,pitch in {0/0,math.huge,1.5,-2,'0'} do
 end
 local high=input(1);high.pitch=.65;high.hold=true
 hub:message(l,'input',m.id,high);hub:step(1/30)
-local mirror=Net.view(C,2,one,one)
+local mirror=Net.view(C,2,one,one,m.map)
 Net.receive(mirror,2,msg[r].state[1])
 assert(mirror.b.pitch==.65 and mirror.a.hp==1000 and mirror.events[1].y>13)
 local level=input(2);level.pitch=0;level.hold=true

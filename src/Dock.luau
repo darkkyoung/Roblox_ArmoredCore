@@ -42,7 +42,7 @@ end
 local function copy(t) return table.clone(t) end
 function Dock.new(player,Combat,input,style,initial)
     local self={mode='lobby',saved=copy(initial),draft=copy(initial),slots={},tab=1,busy=true,
-        yaw=-1.14,zoom=25,style=style,training=false,opponent=Combat.defaultBot}
+        yaw=-1.14,zoom=25,style=style,training=false,opponent=Combat.defaultBot,map=1}
     local gui=Instance.new('ScreenGui')
     gui.Name='FoundryDock';gui.IgnoreGuiInset=true;gui.ResetOnSpawn=false;gui.DisplayOrder=9
     gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling;gui.Parent=player:WaitForChild('PlayerGui')
@@ -112,7 +112,13 @@ function Dock.new(player,Combat,input,style,initial)
     end)
     storyButton.TextColor3=ink
     line(storyButton,'Accent',0,0,4,41,orange)
+    local maps={}
     local function redraw(note)
+        for i,b in maps do
+            b.Visible=not self.waiting
+            b.BackgroundColor3=i==self.map and teal or iron
+            b.TextColor3=i==self.map and coal or ink
+        end
         storyButton.Visible=not self.waiting
         local d=self.draft
         local a=Combat.new(d[1],d[2],d[3]).a
@@ -184,6 +190,12 @@ function Dock.new(player,Combat,input,style,initial)
     end
     function self:message(note)
         current.Text=note
+    end
+    for i,m in Combat.maps or {} do
+        maps[i]=button(nav,'Field'..i,251+(i-1)*175,-47,170,41,m.name,function()
+            if self.mode~='lobby' or self.waiting or self.busy then return end
+            self.map=i;redraw()
+        end)
     end
     function self:versus()
         self.training=false;self.mode='arena';self.drag=false

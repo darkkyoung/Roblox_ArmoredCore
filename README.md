@@ -1,4 +1,14 @@
-# FILAMENT · MECHFIGHT v0.8.8
+# FILAMENT · MECHFIGHT v0.9
+
+[**Mechfight-v0.9.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.9.rbxl) · [전장 미리보기와 테스트 안내](docs/v0.9.md) · [Blender 원본](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/art/v09/Mechfight-Arenas.blend) · [기존 버전](dist)
+
+Roblox Studio에서 파일을 열고 **F5**로 시작한다. 격납고 하단에서 **IRON PIT · CARGO 07 · DUSTWORKS · FROST BASTION** 중 하나를 선택하고 AI 훈련, AI 출격 또는 1대1 결투를 누른다. 경기장은 출격할 때 불러온다.
+
+- **CARGO 07**에서 노란 띠가 있는 컨테이너 4개를 사격, 근접 공격, E 투척으로 부술 수 있다. 부서진 자리는 이동과 사격이 가능하다.
+- **싱글 / 00 조난 신호**에서 개편된 직선 동선과 BREAKER 격파 후 증원 2대, 04번 포드의 강하와 해치 분리 연출을 확인할 수 있다.
+- 아래의 과거 빌드 안내와 실행 파일은 그대로 보관했다. v0.9를 소스에서 만들 때는 `bash tools/build09.sh`를 사용한다.
+
+## 이전 버전 · MECHFIGHT v0.8.8
 
 [**Mechfight-v0.8.8.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.8.rbxl) · [조작과 테스트 안내](docs/v0.8.8.md) · [이전 버전](dist)
 

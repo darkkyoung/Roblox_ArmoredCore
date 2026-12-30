@@ -15,7 +15,9 @@ local function mech(id,z,yaw,frame,tool,gun)
         stun=0,guard=false,guardTime=0,dash=0,boostCD=0,gunCD=0,punchCD=0,punch=0,
         frame=f,tool=t,gun=w,mid=tool,rid=gun,charge=t.wind,flash=0,hurt=0,hit=0,spin=0,walk=0,steps=0,queued=0}
 end
-function C.new(frame,tool,gun,opponent)
+local Arena=if game then require(game:GetService('ReplicatedStorage'):WaitForChild('Arena')) else require('./Arena')
+C.maps=Arena.maps
+function C.new(frame,tool,gun,opponent,map)
     local a=mech(1,48,0,frame or 2,tool or 1,gun or 1)
     local index=opponent or B.defaultBot
     local profile=B.bots[index]
@@ -23,13 +25,13 @@ function C.new(frame,tool,gun,opponent)
     b.profile=profile
     b.charge+=profile.telegraph or 0
     if profile.hp>0 then b.hp=profile.hp;b.maxHp=b.hp end
-    return {a=a,salvos={},b=b,time=0,stop=0,events={},result=nil}
+    return Arena.attach({a=a,salvos={},b=b,time=0,stop=0,events={},result=nil},map)
 end
 -- Both pilots use player loadouts. No bot profile, delays or damage modifiers.
-function C.duel(left,right)
-    return {a=mech(1,48,0,left[1],left[2],left[3]),
+function C.duel(left,right,map)
+    return Arena.attach({a=mech(1,48,0,left[1],left[2],left[3]),
         b=mech(2,-48,math.pi,right[1],right[2],right[3]),
-        events={},salvos={},time=0,stop=0,pvp=true}
+        events={},salvos={},time=0,stop=0,pvp=true},map)
 end
 function C.wrap(t) return math.atan2(sin(t),cos(t)) end
 function C.relative(a,b)
@@ -62,7 +64,7 @@ function C.height(a,depth)
     return 11.2+math.tan(a.pitch or 0)*math.max(0,depth-1.8)
 end
 function C.vertical(a,b,d,melee)
-    local y=C.height(a,d)
+    local y=C.height(a,d)+(a.rise or 0)-(b.rise or 0)
     local top=b.infantry and 5.8 or b.kind=='supply' and 4.6 or 13
     local spread=melee and 2 or 0
     return y>=-spread and y<=top+spread
@@ -73,10 +75,26 @@ function C.endPoint(a,d)
     if C.ceiling and y>C.ceiling then return 1.8+(C.ceiling-11.2)/math.tan(a.pitch),C.ceiling end
     return d,y
 end
+function C.sight(a,b)
+    if not a.arena then return C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0) end
+    local d=C.relative(a,b)
+    return a.arena:trace(a.x,a.z,b.x-a.x,b.z-a.z,0,a.rise+11.2,a.rise+C.height(a,d))
+end
+local function cast(a,dx,dz,len)
+    if not a.arena then
+        local depth,y=C.endPoint(a,C.trace(a.x,a.z,dx,dz,0)*len)
+        return depth,y,nil
+    end
+    local y=a.rise+11.2
+    local t,box=a.arena:trace(a.x,a.z,dx,dz,0,y,a.rise+C.height(a,len))
+    local edge=a.arena:limit(a.x,a.z,dx,dz,0)
+    if edge<t then t=edge;box=nil end
+    return len*t,a.rise+C.height(a,len*t),box
+end
 function C.assist(a,b)
     local d,angle=C.relative(a,b)
     return C.vertical(a,b,d,false) and d<=a.gun.reach and math.abs(angle)<=math.rad(B.aim.degrees)
-        and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
+        and C.sight(a,b)==1
 end
 -- Ranged assistance can only reduce user input. It never turns toward a target.
 function C.manual(a,b,mouse,keys,dt,assist)
@@ -89,6 +107,7 @@ function C.follow(a,b,dt)
     return C.wrap(a.yaw+clamp(delta,-limit,limit))
 end
 local function confine(a)
+    if a.arena then a.arena:clip(a);return end
 	local x,z=clamp(a.x,-67,67),clamp(a.z,-81,81)
 	for _,r in C.covers do
 		local dx,dz=x-r.x,z-r.z
@@ -114,12 +133,25 @@ local function separate(a,b)
 end
 local function ai(g,a,b,h)
 	local d,ang=C.relative(a,b)
-	local _,block=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,4.6)
+	local _,block
+    if a.arena then _,block=a.arena:trace(a.x,a.z,b.x-a.x,b.z-a.z,4.65)
+    else _,block=C.trace(a.x,a.z,b.x-a.x,b.z-a.z,4.6) end
 	local turn=h*drive.turn*(a.frame.turn/100)
 	local u={yaw=a.yaw+clamp(ang,-turn,turn),x=0,z=0}
 	local t=g.time
-	if block then
-		-- Choose a visible outside corner which shortens the remaining route.
+	if a.arena then
+        u.pitch=math.atan2(b.rise-a.rise-2.4,math.max(1,d-1.8))
+        if block then
+            local dx,dz=a.arena:steer(a,b,t)
+            local len=math.max(.1,sqrt(dx*dx+dz*dz))
+            u.x=(dx*cos(a.yaw)+dz*sin(a.yaw))/len
+            u.z=(dx*sin(a.yaw)-dz*cos(a.yaw))/len
+            u.fire=block.slot~=nil and abs(ang)<.085 and t%3.35>=3.35*(1-a.profile.fireDuty)
+            return u
+        end
+    end
+    if block then
+        -- Choose a visible outside corner which shortens the remaining route.
 		local best=math.huge
 		for _,sx in {-1,1} do
 			for _,sz in {-1,1} do
@@ -283,17 +315,16 @@ local function strike(g,a,b)
     local d,ang=C.relative(a,b)
     local dx,dz=sin(a.yaw),-cos(a.yaw)
     local reach=melee and a.tool.reach or a.gun.reach
-    local clear=C.vertical(a,b,d,melee) and C.trace(a.x,a.z,b.x-a.x,b.z-a.z,0)==1
+    local clear=C.vertical(a,b,d,melee) and C.sight(a,b)==1
     if not melee and a.rid==3 then
         local hits=0
         for i=-3,3 do
             local angle=a.yaw+i*.073
             local x,z=sin(angle),-cos(angle)
-            local dist=C.trace(a.x,a.z,x*reach,z*reach,0)*reach
-            local py;dist,py=C.endPoint(a,dist)
+            local dist,py,box=cast(a,x*reach,z*reach,reach)
             local hit=clear and d<=reach and d-3<dist and abs(ang-i*.073)<1.5 and abs(sin(ang-i*.073)*d)<4.1
-            if hit then hits+=1 end
-            table.insert(g.events,{kind='pellet',a=a,b=hit and b or nil,x=x,z=z,v=hit and d-2 or dist,y=hit and C.height(a,d) or py,first=i==-3})
+            if hit then hits+=1 elseif box then a.arena:hurt(box,a.gun.dmg) end
+            table.insert(g.events,{kind='pellet',a=a,b=hit and b or nil,x=x,z=z,v=hit and d-2 or dist,y=hit and C.height(a,d)+(a.rise or 0) or py,first=i==-3})
         end
         if hits>0 then impact(g,a,b,false,dx,dz,hits*a.gun.dmg) end
         return
@@ -302,22 +333,21 @@ local function strike(g,a,b)
         local length=math.min(reach,d)
         for j=-3,3,2 do
             local x,z=dx*length-dz*j,dz*length+dx*j
-            local t=C.trace(a.x,a.z,x,z,0)
-            local depth,y=C.endPoint(a,length*t)
-            t=math.min(t,depth/math.max(.001,length))
-            local shot={x=a.x+x*t,z=a.z+z*t,y=y,a=a,b=b,dx=dx,dz=dz,life=.12+length*t/184+(j+3)*.017,blocked=t<1}
+            local depth,y,box=cast(a,x,z,length)
+            local t=math.min(1,depth/math.max(.001,length))
+            local shot={box=box,x=a.x+x*t,z=a.z+z*t,y=y,a=a,b=b,dx=dx,dz=dz,life=.12+length*t/184+(j+3)*.017,blocked=t<1}
             table.insert(g.salvos,shot)
             table.insert(g.events,{kind='launch',a=a,x=shot.x,z=shot.z,y=shot.y,v=shot.life,first=j==-3})
         end
         return
     end
     local aim=melee and abs(ang)<.83 or (not melee and abs(ang)<1.5 and abs(sin(ang)*d)<4.1)
-    local dist=C.trace(a.x,a.z,dx*reach,dz*reach,0)*reach
-    local py;dist,py=C.endPoint(a,dist)
+    local dist,py,box=cast(a,dx*reach,dz*reach,reach)
     local landed=aim and d<=reach and d-3<dist and clear
     emit(g,melee and 'ram' or 'gun',a,landed and b or nil,dist)
-    g.events[#g.events].y=landed and C.height(a,d) or py
-    if landed then impact(g,a,b,melee,dx,dz) end
+    g.events[#g.events].y=landed and C.height(a,d)+(a.rise or 0) or py
+    if landed then impact(g,a,b,melee,dx,dz)
+    elseif box then a.arena:hurt(box,melee and a.tool.dmg or a.gun.dmg) end
 end
 local function fly(g,h)
     for i=#g.salvos,1,-1 do
@@ -328,7 +358,9 @@ local function fly(g,h)
         local b=p.b
         local x,z=b.x-p.x,b.z-p.z
         table.insert(g.events,{kind='blast',a=p.a,x=p.x,z=p.z,y=p.y})
-        if not p.blocked and p.y<=(b.infantry and 5.8 or 13) and x*x+z*z<=8*8 and C.trace(p.x,p.z,x,z,0)==1 then
+        if p.box then p.a.arena:hurt(p.box,p.a.gun.dmg) end
+        if not p.blocked and p.y<=(b.rise or 0)+(b.infantry and 5.8 or 13) and x*x+z*z<=8*8 and
+            (g.arena and g.arena:trace(p.x,p.z,x,z,0,p.y,(b.rise or 0)+7) or C.trace(p.x,p.z,x,z,0))==1 then
             impact(g,p.a,b,false,p.dx,p.dz)
         end
     end
