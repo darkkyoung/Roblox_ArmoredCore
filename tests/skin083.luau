@@ -45,7 +45,7 @@ camera.WorldToViewportPoint=function()
     return v(px*camera.ViewportSize.X,py*camera.ViewportSize.Y,31),true
 end
 local g2=Combat.new()
-g2.ship=true;g2.b.name='12 / BREAKER';g2.rounds='12 / 96'
+g2.ship=true;g2.b.name='12 / BREAKER';g2.ammoCount=12
 ui:practice(false)
 for _,size in {{854,480},{960,720},{1366,768},{1704,700},{1920,1080},{2560,1440}} do
     camera.ViewportSize={X=size[1],Y=size[2]}
@@ -73,7 +73,27 @@ for _,size in {{854,480},{960,720},{1366,768},{1704,700},{1920,1080},{2560,1440}
     assert(left.Position.y==.952 and right.Position.y==.952)
     pass()
     checkCluster()
-    assert(size[1]*.025+255*scale<size[1]*.5-88*scale)
+    assert(size[1]*.025+255*scale<size[1]*.5-128*scale)
     assert(size[2]*.625+119*scale<size[2]*.98-39*scale)
 end
 print('PASS 6 HUD sizes, cockpit instruments, view changes, reticle keep-out, guides and pause')
+
+g2.ammoCount=0
+local function hud(close)
+    ui:update(g2,15,true,false,false,false,.016,false,6,close,2,'MESH + PBR + N')
+end
+hud(false)
+assert(element('Rounds').Text=='0 / 96')
+g2.salvoCount=2;ui:shot();hud(false)
+assert(element('Rounds').Text=='2 / 3   회' and element('Weapon').Text=='일제 발사기')
+assert(element('Discharge').BackgroundTransparency<1)
+for i=1,10 do hud(false) end
+assert(element('Discharge').BackgroundTransparency==1)
+hud(true);assert(element('Weapon').Text=='유압 펀치' and not element('Cartridges').Visible)
+g2=Combat.new();hud(false);assert(element('Rounds').Text=='∞   무제한')
+for id=1,4 do
+    g2=Combat.new(id,id,id)
+    hud(false);assert(element('Weapon').Text==g2.a.gun.label)
+    hud(true);assert(element('Weapon').Text==g2.a.tool.label)
+end
+print('PASS 8 weapon labels, ammo, salvo charges, one-shot pulse, melee and unlimited')

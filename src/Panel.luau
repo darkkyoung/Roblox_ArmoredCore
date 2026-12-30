@@ -164,18 +164,40 @@ function Panel.new(player)
 	end
 	local range=txt(scope,'Range',-4,76,108,17,'',13,ink,center)
     range.TextStrokeTransparency=.14
-	local loadout=dock('Loadout',.5,.952,.5,1,176,54,false)
-    local ground=box(loadout,'Inset',0,0,176,54,dark,.21,5)
-    local activeRail=box(loadout,'Active',48,0,80,2,orange,.08,7)
-    local weapon=txt(loadout,'Weapon',0,0,176,21,'',15,ink,center)
-    local rounds=txt(loadout,'Rounds',0,24,176,26,'',19,ice,center)
+    -- Use game events, never a second ammunition counter. The four shells
+    -- are the weapon pictogram, not four more rounds of reserve ammunition.
+    local loadout=dock('Loadout',.5,.952,.5,1,256,80,true)
+    feather(loadout,0)
+    local activeRail=box(loadout,'Active',0,0,256,2,ice,.12,7)
+    local code=txt(loadout,'Mount',13,7,40,26,'',15,ice)
+    local weapon=txt(loadout,'Weapon',56,4,161,33,'',23,ink)
+    local key=box(loadout,'Switch',217,9,26,23,steel,.47,7)
+    txt(key,'Key',0,0,26,23,'F',15,ink,center)
+    local rounds=txt(loadout,'Rounds',57,35,182,38,'',28,ink)
+    local rail=box(loadout,'Supply',14,71,227,3,steel,.38,6)
+    local quantity=box(rail,'Amount',0,0,227,3,ice,0,7)
+    local glint=box(loadout,'Discharge',0,36,256,37,orange,1,6)
+    local ammo=box(loadout,'Cartridges',13,41,39,25,dark,1,7)
+    local cases={}
+    for i=0,2 do
+        local x=i*11+2
+        cases[i+1]={
+            box(ammo,'Tip',x+1,3,5,5,ice,0,8,45),
+            box(ammo,'Jacket',x+1,5,5,6,ice,0,8),
+            box(ammo,'Case',x,10,7,10,ice,0,8),
+            box(ammo,'Rim',x,21,7,2,ice,0,8)}
+    end
+    local fist=box(loadout,'Knuckles',14,42,35,24,dark,1,7)
+    for i=0,3 do box(fist,'Plate',i*8,1,6,12,orange,0,8) end
+    box(fist,'Palm',2,15,26,6,orange,0,8)
+    local shotAge,cycle=1,0
 	local alert=txt(scope,'Warning',-148,-34,396,25,'',18,orange,center)
 	local hit=txt(scope,'Damage',85,22,137,22,'',18,orange)
     alert.TextStrokeTransparency=.18;hit.TextStrokeTransparency=.14
 	local help=dock('Keys',.5,.98,.5,1,520,39,true)
 	txt(help,'Keys',0,0,520,39,'LMB 공격    RMB 가드    F 무기 전환    Shift 돌진    V 시점    Q 보조',14,ink,center)
 	local card=dock('Round',.5,.625,.5,.5,536,139,true)
-	box(card,'Rule',0,0,536,3,orange)
+	local rule=box(card,'Rule',0,0,536,3,orange)
 	local title=txt(card,'Title',0,9,536,36,'',26,ink,center)
 	local note=txt(card,'Detail',0,47,536,24,'',15,dim,center)
 	local start=txt(card,'Action',0,80,536,30,'',19,orange,center)
@@ -187,12 +209,23 @@ function Panel.new(player)
 	end
 	local lastSize,damage,hold=nil,'',0
     -- In the cockpit keep both roof plates clear. The two existing gauges
-    -- flank the 176-wide loadout strip with four units of breathing room.
+    -- stay inside the original 480-unit clear strip between both weapons.
     local lastCompact
     local function instruments(size,sc,compact)
         local inset=.5-240*sc/math.max(1,size.X)
         local width=compact and 148 or 255
         local bottom=compact and .974 or .952
+        local plate=compact and 176 or 256
+        loadout.Position=UDim2.fromScale(.5,bottom)
+        loadout.Size=UDim2.fromOffset(plate,80)
+        code.Visible=not compact
+        weapon.Position=UDim2.fromOffset(compact and 10 or 56,4)
+        weapon.Size=UDim2.fromOffset(compact and 131 or 161,33)
+        weapon.TextSize=compact and 22 or 23
+        key.Position=UDim2.fromOffset(plate-35,9)
+        rounds.Size=UDim2.fromOffset(plate-62,38)
+        glint.Size=UDim2.fromOffset(plate,37)
+        rail.Size=UDim2.fromOffset(plate-28,3)
         status.Position=UDim2.fromScale(compact and inset or .025,bottom)
         arm.Position=UDim2.fromScale(compact and 1-inset or .975,bottom)
         status.Size=UDim2.fromOffset(width,80)
@@ -232,7 +265,11 @@ function Panel.new(player)
     local practice=dock('TrainingStats',.026,.084,0,0,257,66,true)
     local trainingTitle=txt(practice,'Title',14,5,230,24,'TRAINING  /  IRON PIT',15,orange)
     local stats=txt(practice,'Stats',14,30,235,26,'',14,ink)
-    function self:practice(enabled) practice.Visible=enabled;hold=0;severity=0 end
+    function self:practice(enabled) practice.Visible=enabled;hold=0;severity=0;shotAge=1 end
+    function self:shot()
+        cycle=cycle%3+1
+        shotAge=0
+    end
     local change=button(card,'Refit',0,148,260,40,'정비소',back,orange)
     local home=button(card,'Return',276,148,260,40,'격납고로 복귀',back,ink)
     change.Activated:Connect(function()self.refit(true)end)
@@ -309,20 +346,50 @@ function Panel.new(player)
             mode.Text=mode.Text..string.format('    %d:%02d',math.floor(seconds/60),seconds%60)
         end
 		range.Text=string.format('%.0f ST',d)
-		local switched=math.clamp(1-(time-changeTime)/.20,0,1)
-		weapon.Text=g.shipWeapon or (melee and a.tool.label or a.gun.label)..'   [F]'
-		weapon.TextColor3=melee and orange or ink
-		loadout.Visible=not ready and not g.result and not paused and not g.count
-        rounds.Text=g.rounds or ''
-        local top=g.rounds and 0 or 21
-        ground.Position=UDim2.fromOffset(0,top)
-        ground.Size=UDim2.fromOffset(176,54-top)
-        activeRail.Position=UDim2.fromOffset(48,top)
-        activeRail.BackgroundColor3=melee and orange or ice
-        weapon.Position=UDim2.fromOffset(0,top+5+4*switched)
-        rounds.TextColor3=(g.ship and g.rounds and (tonumber(g.rounds:match('^(%d+) /')) or 96)<13) and orange or ice
+        local claw=g.shipWeapon=='작업용 집게'
+        local launcher=g.ship and g.salvoCount and g.salvoCount>0
+        local close=melee or claw
+        local accent=close and orange or ice
+        local switched=math.clamp(1-(time-changeTime)/.20,0,1)
+        loadout.Visible=not ready and not g.result and not paused and not g.count
+        key.Visible=not claw
+        code.Text=claw and '01' or close and 'M0'..a.mid or launcher and 'R04' or 'R0'..a.rid
+        code.TextColor3=accent
+        weapon.Text=claw and '작업용 집게' or close and a.tool.label or launcher and '일제 발사기' or a.gun.label
+        weapon.TextColor3=switched>.25 and accent or ink
+        activeRail.BackgroundColor3=accent
+        activeRail.Size=UDim2.fromOffset(compact and 176 or 256,2+3*switched)
+        ammo.Visible=not close
+        fist.Visible=close
+        local qty=launcher and g.salvoCount or g.ammoCount
+        local cap=launcher and 3 or 96
+        local low=not close and qty and (qty==0 or qty<=(launcher and 1 or 12))
+        local tint=low and (qty==0 and red or orange) or accent
+        local fill=1
+        if close then
+            fill=1-math.clamp(a.punchCD/math.max(.01,a.tool.cd),0,1)
+            rounds.Text=a.guard and '가드 중' or a.punchCD>0 and string.format('대기   %.1f s',a.punchCD) or a.hot and '과열 냉각' or a.stun>0 and '경직' or '공격 준비'
+        elseif qty then
+            fill=qty/cap
+            rounds.Text=launcher and (qty..' / 3   회') or (qty..' / 96')
+        else
+            rounds.Text='∞   무제한'
+        end
+        local flashStrength=not close and math.max(0,1-shotAge/.112) or 0
+        local bright=flashStrength>.53
+        rounds.TextSize=(close and 19 or qty and (compact and 24 or 27) or 22)+math.floor(3*flashStrength)
+        rounds.TextColor3=bright and ink or tint
+        quantity.Size=UDim2.fromScale(math.clamp(fill,0,1),1)
+        quantity.BackgroundColor3=tint
+        glint.BackgroundTransparency=1-.18*flashStrength
+        for i,bullet in cases do
+            local c=i==cycle and flashStrength>.12 and ink or tint
+            for _,piece in bullet do piece.BackgroundColor3=c end
+        end
+        ammo.Position=UDim2.fromOffset(13,41-3*flashStrength)
+        shotAge=math.min(1,shotAge+dt)
 		detail.TextColor3=(detailed=='MESH + PBR' or detailed=='MESH + PBR + N') and ice or orange
-		detail.Text='v0.8.6    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
+		detail.Text='v0.8.7    •    '..a.frame.code..'   /   '..(detailed or 'BASIC')
 		for _,f in brackets do f.BackgroundColor3=aim and ice or ink end
 		for _,f in cross do f.Visible=a.hit>0 end
 		for _,f in flash do f.BackgroundTransparency=1-math.min(.95,a.hurt*5) end
@@ -343,20 +410,44 @@ function Panel.new(player)
                 target.Visible=true
             end
         end
+        -- Let the winner occupy the upper frame and retain the original
+        -- rematch/refit controls. A result must not retain a cockpit overlay.
+        if g.result then
+            local elapsed=g.ceremonyTime or 0
+            local rise=math.clamp((elapsed-.48)/.34,0,1)
+            card.AnchorPoint=Vector2.new(.5,1)
+            card.Position=UDim2.fromScale(.5,.966-(49-18*(1-rise)^2)*scales[1].Scale/math.max(1,size.Y))
+            card.Visible=elapsed>=.48
+            cab.Visible=false;scope.Visible=false;enemy.Visible=false
+            status.Visible=false;arm.Visible=false;bearing.Visible=false
+            practice.Visible=false;countdown.Visible=false
+            for _,strip in guardMarks do strip.Visible=false end
+            for _,f in flash do f.BackgroundTransparency=1 end
+            title.TextSize=29
+            rule.BackgroundColor3=g.result=='WIN' and orange or g.result=='DRAW' and dim or red
+            title.TextColor3=rule.BackgroundColor3
+        else
+            card.AnchorPoint=Vector2.new(.5,.5)
+            card.Position=UDim2.fromScale(.5,.625)
+            title.TextSize=26;title.TextColor3=ink;rule.BackgroundColor3=orange
+        end
         if ready then
             title.Text='MECHFIGHT   /   IRON PIT'
 			note.Text='WASD 이동   •   마우스 조준   •   Q 조준 보조   •   V 시점'
 			start.Text='[ SPACE ]   전투 시작'
 		elseif g.result then
-			title.Text=g.result=='WIN' and '승리   /   K.O.' or (g.result=='DRAW' and '동시 파괴' or '패배   /   K.O.')
-			note.Text=string.format('교전 시간 %.1f초    •    남은 장갑 %d',g.time,a.hp)
-			start.Text='[ R ]   재경기'
-            if g.pvp then
-                local reason=({ko='K.O.',time='시간 종료',forfeit='기권',disconnect='연결 종료'})[g.reason] or 'DUEL'
-                title.Text=(g.result=='WIN' and '승리' or g.result=='DRAW' and '무승부' or '패배')..'   /   '..reason
-                start.Text=g.closed and '재경기 종료   ·   격납고로 돌아가세요' or g.vote or '[ R ]   재경기 요청'
-            end
+            local decider=({ko='K.O.',time='시간 종료',forfeit='기권',disconnect='연결 종료'})[g.reason] or 'K.O.'
+            local draw=g.result=='DRAW'
+            title.Text=(draw and '무승부' or g.result=='WIN' and '승리' or '패배')..'   /   '..decider
+            local champion=g.result=='WIN' and a or b
+            local pilot=g.result=='WIN' and (player.Name or 'PILOT') or (g.pvp and g.rival or 'AI')
+            note.Text=draw and '승자 없음' or ('승자    '..pilot..'      /      '..champion.frame.code..'  '..champion.frame.name)
+            note.TextColor3=ink;note.TextSize=18;note.TextTruncate=Enum.TextTruncate.AtEnd
+            detail.TextColor3=dim
+            detail.Text=string.format('교전 %.1f초     •     내 장갑 %d%%     •     상대 장갑 %d%%',g.time,math.round(100*a.hp/a.maxHp),math.round(100*b.hp/b.maxHp))
+            start.Text=g.pvp and (g.closed and '재경기 종료   ·   격납고로 돌아가세요' or g.vote or '[ R ]   재경기 요청') or '[ R ]   재경기'
 		elseif paused then
+            note.TextSize=15;note.TextColor3=dim
 			title.Text='일시 정지';note.Text='R 재시작    •    V 시점 전환';start.Text='[ P ]   계속'
             if g.pvp then
                 title.Text='DUEL   /   경기 진행 중';note.Text='메뉴를 열어도 상대는 계속 움직입니다.'

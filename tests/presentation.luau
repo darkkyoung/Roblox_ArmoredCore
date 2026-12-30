@@ -128,13 +128,38 @@ services.Lighting.ClockTime=14.2
 story=modules.Prologue.start(args,4)
 story.state.g.a.x=16;story.state.g.a.z=-1190
 frame(180);assert(services.Lighting.ClockTime==0)
-frame(390);assert(story.complete)
+frame(425);assert(not story.complete and saved==5)
+local function findReport()
+    for i=#created,1,-1 do
+        local f=created[i]
+        if f.Name=='AfterAction' then return f end
+    end
+    error('No AfterAction')
+end
+local active=findReport()
+assert(active.Report.Mission.Text=='조난 신호' and active.Report.RemainingArmor.Text=='100%')
+assert(active.Report.ClockLabel.Text=='재개 후 임무 시간')
+assert(input.MouseIconEnabled and input.MouseBehavior==Enum.MouseBehavior.Default)
+frame(23);assert(not story.complete)
+active.Report.Hangar.Activated.fn();assert(story.complete)
 story:close()
 assert(services.Lighting.ClockTime==14.2 and services.Lighting.Air.Density==.27)
 story=modules.Prologue.start(args,4)
 story.state.g.a.x=16;story.state.g.a.z=-1190
-frame(173);send('Space',true);frame(1);assert(story.complete)
+story.state.g.a.hp=423
+frame(173);send('Space',true);frame(1);assert(not story.complete and saved==5)
+assert(findReport().Report.RemainingArmor.Text=='42%')
+send('Space',false);frame(2);send('Return',true);assert(story.complete)
 story:close();assert(services.Lighting.ClockTime==14.2 and services.Lighting.Air.Haze==1.44)
+for _,at in {1,325,448,511} do
+    story=modules.Prologue.start(args,4)
+    story.state.g.a.x=16;story.state.g.a.z=-1190
+    frame(at);send('Space',true);frame(3);assert(not story.complete)
+    assert(findReport().Report.Hangar and services.Lighting.ClockTime>17)
+    send('Space',true);assert(story.complete)
+    story:close();assert(services.Lighting.ClockTime==14.2)
+end
+print('PASS landing, report, actual armour, hangar click, Space/Return, direct skip and interrupted descent')
 story=modules.Prologue.start(args,1)
 send('Space',true);frame(2);send('W',true);frame(64);send('Space',true);frame(4)
 assert(story.state.g.time>0 and inside);story:close()

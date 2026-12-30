@@ -15,7 +15,7 @@ local function curtain()
     local gui=Instance.new('ScreenGui')
     gui.Name='Transit';gui.IgnoreGuiInset=true;gui.DisplayOrder=90;gui.ResetOnSpawn=false
     local v=Instance.new('TextLabel');v.BackgroundColor3=Color3.fromRGB(3,5,7);v.TextColor3=Color3.fromRGB(244,170,74)
-    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.6';v.Size=UDim2.fromScale(1,1);v.Parent=gui
+    v.Font=Enum.Font.GothamBold;v.TextSize=18;v.Text='MECHFIGHT    /    v0.8.7';v.Size=UDim2.fromScale(1,1);v.Parent=gui
     gui.Parent=Players.LocalPlayer:WaitForChild('PlayerGui')
     return gui
 end
@@ -181,7 +181,7 @@ end
 local function reset()
 	g=Combat.new(choice[1],choice[2],choice[3],dock.opponent);lag=0;ko=0;yaw=0;pitch=0;shake=0;kick=0;fovKick=0
 	ready=false;paused=false;melee=false;changeTime=-1;clear()
-	for _,r in rigs do r.feet={};r.guard=0;r.rendered=false;r.settled=false end
+	for _,r in rigs do r.clip=nil;r.feet={};r.guard=0;r.rendered=false;r.settled=false end
 	for _,pair in plumes do pair[2]:Clear() end
 	light.Brightness=0;proximity=0
 	for _,e in effects do e.life=0;e.part.Transparency=1 end
@@ -194,6 +194,7 @@ end
 local function begin()
     clearFlights()
     reset()
+    rigs[1]:cockpit(first)
     ui:show(true)
     ui:practice(dock.training)
 end
@@ -415,7 +416,7 @@ Input.InputBegan:Connect(function(input,used)
     if ready then dock:input(input);return end
     if g.count or (match and match.loading) then return end
 	local key=input.KeyCode
-	if key==K.V then
+	if key==K.V and not g.result then
 		first=not first;rigs[1]:cockpit(first)
 	elseif key==K.Q then tracking=not tracking
 	
@@ -457,6 +458,7 @@ local function event(e,actor,session)
 	local vol=near and 1 or clamp(32/(pos-V(g.a.x,7.55,g.a.z)).Magnitude,.18,.84)
 	local model=actor or rigs[a.id]
 	local k=e.kind
+    if near and (k=='gun' or ((k=='pellet' or k=='launch') and e.first)) then ui:shot() end
 	if k=='launch' then
         local from=model.muzzle
         local to=V(e.x,e.y or 7.7,e.z)
@@ -587,6 +589,111 @@ local function camera(dt,d,a,view,motor,rig,depth)
 	cam.FieldOfView=(first and 79 or 66)+fovKick
     Board.inset(first and cam or nil)
 	shake*=math.exp(-dt*10);kick*=math.exp(-dt*15);fovKick*=math.exp(-dt*8)
+end
+-- Pick an unobstructed camera side once per decision. Both network seats
+-- see the same winner. The visual pose is a copy, never a simulation input.
+local function victoryShot(winner,other)
+    local best,score=winner.yaw,-math.huge
+    for j=0,31 do
+        local delta=Combat.wrap(j*math.pi/16)
+        local yaw=winner.yaw+delta
+        local dx,dz=sin(yaw),-cos(yaw)
+        local x,z=winner.x+dx*26,winner.z+dz*26
+        local distance=Combat.trace(winner.x,winner.z,dx*26,dz*26,2.3)
+        local ox,oz=other.x-winner.x,other.z-winner.z
+        local along=clamp(ox*dx+oz*dz,0,26)
+        local gap=math.sqrt((ox-dx*along)^2+(oz-dz*along)^2)
+        local wall=math.min(73-math.abs(x),85-math.abs(z))
+        local merit=math.min(0,wall)*5+distance*110+math.min(gap,10)*4-math.abs(delta)*3
+        if merit>score then score=merit;best=yaw end
+    end
+    return best
+end
+local function medalPose(m,age,yaw,champion)
+    local clone=table.clone(m)
+    local function smooth(t)
+        t=clamp(t,0,1)
+        return t*t*(3-2*t)
+    end
+    local settle=smooth(age/.42)
+    clone.vx*=1-settle;clone.vz*=1-settle;clone.pitch*=1-settle
+    clone.flash=math.max(0,m.flash-age)
+    clone.hurt=math.max(0,m.hurt-age)
+    clone.punch=age<.13 and m.punch or 0
+    clone.guard=false;clone.dash=0
+    if not champion then return clone,nil end
+    local turn=Combat.wrap(yaw-m.yaw)
+    clone.yaw=m.yaw+turn*smooth((age-.21)/.95)
+    local salute=smooth((age-.57)/.53)-.78*smooth((age-1.75)/.73)
+    local piston=smooth((age-.9)/.24)-smooth((age-1.17)/.27)
+    local rise=smooth((age-.35)/.47)
+    local breath=.046*sin(3.1*age)
+    local strength=({.89,1,1.18,.96})[({L03=1,D07=2,H09=3,S14=4})[m.frame.code]] or 1
+    -- Cock the right shoulder, lift the striking arm, lock and vent.
+    -- Heavy tools have less travel so that they never cross the visor.
+    local arc=m.mid==2 and 29 or m.mid==3 and 41 or 55
+    local pose={-.29*salute,-.47*(1-rise)+breath+.18*piston,0,-8*(1-rise)+3*salute,
+        10*salute,3*salute,-5+8*rise+3*piston,-8*salute,0,
+        -9*salute,34*salute,10*salute,-16*rise,arc*salute+6*piston*strength,270*rise}
+    return clone,pose
+end
+local function podium(dt)
+    local draw=g.result=='DRAW'
+    local slot=g.result=='LOSS' and 2 or 1
+    local champion,other=slot==1 and g.a or g.b,slot==1 and g.b or g.a
+    local before=ko
+    ko+=dt;g.ceremonyTime=ko
+    if not g.podium then
+        g.podium=victoryShot(champion,other)
+        Board.inset(nil);rigs[1]:cockpit(false)
+        Input.MouseBehavior=Enum.MouseBehavior.Default;Input.MouseIconEnabled=true
+        for _,r in occluded do
+            if r.fade then
+                for _,p in r.parts do fadePart(p,0) end
+                r.fade=false
+            end
+        end
+    end
+    local left,lp=medalPose(g.a,ko,g.podium,not draw and slot==1)
+    local right,rp=medalPose(g.b,ko,g.podium,not draw and slot==2)
+    rigs[1].clip=lp;rigs[2].clip=rp
+    if not draw then
+        if before<.64 and ko>=.64 then play('servo',.44,.81) end
+        if before<1.13 and ko>=1.13 then
+            play('shell',.38,.73);play('air',.29,.84)
+            for _,side in {-1,1} do
+                local root=C(champion.x,9.38,champion.z)*A(0,-g.podium,0)
+                puff((root*C(side*4,0,1.69)).Position,4,1.28)
+            end
+        end
+    end
+    if before<.46 and ko>=.46 then play('ring',.28,draw and .84 or g.result=='WIN' and 1.14 or .64) end
+    return left,right
+end
+local function podiumCamera()
+    local cam=workspace.CurrentCamera
+    local size=cam.ViewportSize
+    local u=clamp(ko/2.45,0,1)
+    u=1-(1-u)^3
+    local m=g.result=='LOSS' and g.b or g.a
+    local spot=V(m.x,4.48,m.z)
+    local yaw=g.podium
+    local dist=25.7-3.8*u
+    local eye=V(m.x+sin(yaw)*dist,9.72-4.54*u,m.z-cos(yaw)*dist)
+    local fov=math.max(49-2*u,math.deg(2*math.atan(.43*size.Y/math.max(size.X,1))))
+    if g.result=='DRAW' then
+        local x,z=(g.a.x+g.b.x)*.5,(g.a.z+g.b.z)*.5
+        local span=Combat.relative(g.a,g.b)
+        spot=V(x,4,z)
+        -- A high oblique view for a close double KO. Use a pulled back
+        -- overhead framing for long-distance equal armour decisions.
+        local range=math.min(53,24+span*.48)
+        eye=V(x*.68,range,z*.68+8)
+        fov=clamp(math.deg(2*math.atan((span*.65+15)/range)),64,114)
+    end
+    cam.CameraType=Enum.CameraType.Scriptable
+    cam.CFrame=CFrame.lookAt(eye,spot)
+    cam.Focus=C(spot);cam.FieldOfView=fov
 end
 local function steering(dt)
     local delta=Input:GetMouseDelta()
@@ -731,7 +838,6 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
         if not ok or story.leave or story.complete or story.restart then
             local restart,done=story.restart,story.complete
             story:close();story=nil
-            if done then save(5) end
             if restart then task.defer(playStory,restart) else
                 returnHome(false)
                 if done then
@@ -781,7 +887,7 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
 			if canConsume then held.cancel=false;held.tap=false;punch=false;dash=false end
 		end
 	end
-	if g.result then ko+=dt end
+	if g.result then pilotPose,enemyPose=podium(dt) end
 	rigs[1]:draw(pilotPose,dt,ko,ready);rigs[2]:draw(enemyPose,dt,ko,ready)
 	Mill.ground()
 	light.Brightness*=math.exp(-dt*24)
@@ -800,7 +906,7 @@ Run:BindToRenderStep('MechfightPilot' ,Enum.RenderPriority.Camera.Value+5,functi
     updateFlights(g)
 	local d,angle=Combat.relative(pilotPose,enemyPose)
     g.assist=tracking and not melee and Combat.assist(pilotPose,enemyPose)
-    camera(dt,d,pilotPose)
+    if g.result then podiumCamera() else camera(dt,d,pilotPose) end
 	local clearShot=math.abs(angle)<1.5 and math.abs(sin(angle)*d)<4.1 and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1
 	if g.a.rid==3 then clearShot=math.abs(angle)<.219+math.atan2(4.1,d) and Combat.trace(g.a.x,g.a.z,g.b.x-g.a.x,g.b.z-g.a.z,0)==1 end
     clearShot=clearShot and d<=g.a.gun.reach

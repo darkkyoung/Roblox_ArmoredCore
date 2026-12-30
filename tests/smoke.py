@@ -19,8 +19,9 @@ for mod in sorted(xml.findall('.//Item[@class="ModuleScript"]'),key=lambda o:nam
  n=name(mod)
  s+='modules.'+n+'=(function()\n'+mod.findtext('Properties/string[@name="Source"]')+'\nend)()\n'
 Path('build/show.luau').write_text('local mode="mock"\n'+s.replace('local modules={}',Path('tests/pose_math.luau').read_text()+'\nlocal modules={}')+Path('tests/presentation.luau').read_text())
-s+=Path('src/Pilot.client.luau').read_text()
-Path("build/skin083.luau").write_text('local mode="mock"\n'+s+Path("tests/skin083.luau").read_text())
+# Keep pilot locals separate from the mesh and services test fixtures.
+s+='local function runPilot()\n'+Path('src/Pilot.client.luau').read_text()
+Path("build/skin083.luau").write_text('local mode="mock"\n'+s+Path("tests/skin083.luau").read_text()+'\nend\nrunPilot()')
 s+="""
 assert(shadowMask and services.Lighting.AmbientOcclusionIntensity==1.15)
 if mode=='legacy' then
@@ -121,6 +122,22 @@ press('P');local t=g.time;playFrames(4);assert(g.time==t and paused)
 press('P');press('Q');playFrames(35);assert(not tracking)
 input.WindowFocusReleased.fn()
 press('R');playFrames(1200);assert(g.result=='LOSS')
+playFrames(90);assert(rigs[2].clip and not rigs[1].clip and not rigs[1].inside)
+local function assertResult(who)
+ local visible=false
+ for _,o in created do
+    if o.Name=='Detail' and o.Parent.Name=='Round' then
+        assert(o.Parent.Visible and o.Text:find(who,1,true),o.Text)
+        visible=true
+    end
+    if o.Name=='Cab' or o.Name=='Loadout' or o.Name=='Sight' then assert(not o.Visible) end
+ end
+ assert(visible)
+end
+assertResult('AI')
+press('R');playFrames(3);assert(not rigs[1].clip and not rigs[2].clip)
+g.result='DRAW';playFrames(80);assertResult('승자 없음');assert(not rigs[1].clip and not rigs[2].clip)
+print('PASS AI winner, draw, clean result frame and pose reset')
 press('R');playFrames(4);assert(g.a.hp==1000 and g.b.hp==1000 and not g.result)
 press('Unknown','MouseButton1');release('Unknown','MouseButton1');playFrames(1);assert(g.b.hp==981)
 press('F');press('Unknown','MouseButton2');input.WindowFocusReleased.fn();assert(not held.guard)
@@ -287,6 +304,10 @@ if mode=='mock' then
  assert(paused and g.time>stamp and session.input[2].x==0 and session.input[2].z==0)
  session.g.a.hp=0;advance(3)
  assert(g.result=='WIN' and not paused)
+ playFrames(82);assert(rigs[1].clip and not rigs[2].clip)
+ assertResult('승자')
+ assert(not rigs[1].inside and g.b.hp==0)
+ print('PASS seat 2 winner and external pose before rematch')
  press('R');pump();assert(g.vote)
  server:message(peer,'again',session.id);pump();round()
  press('P');playFrames(1);click('Return');pump();playFrames(2)
@@ -324,6 +345,7 @@ if mode=='mock' then
 end
 print('PASS movement, LMB both modes, quick tap, switching, guard, RMB parry, cameras, focus, pause, loss, rematch')
 """
+s+='\nend\nrunPilot()'
 from PIL import Image
 def checksum(im):
  value=0

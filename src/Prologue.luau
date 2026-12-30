@@ -4,6 +4,97 @@ local V,C,A=Vector3.new,CFrame.new,CFrame.Angles
 local K,T=Enum.KeyCode,Enum.UserInputType
 local clamp=math.clamp
 local function unit(t)return clamp(t,0,1)end
+-- 1050 x 590 concept board. Keep the world visible on the right. All text
+-- stays native so Korean glyphs, time and armour remain sharp at any scale.
+local function missionReport(parent,elapsed,actor,resumed,leave)
+    local rgb=Color3.fromHex
+    local orange,white,muted='FF831C','FAFAF7','D5D5D5'
+    local function tile(root,key,x,y,w,h,tint,alpha,angle)
+        local p=Instance.new('Frame')
+        p.Name=key;p.BackgroundColor3=rgb(tint);p.BackgroundTransparency=alpha or 0
+        p.BorderSizePixel=0;p.Position=UDim2.fromOffset(x,y);p.Size=UDim2.fromOffset(w,h)
+        p.Rotation=angle or 0;p.Parent=root
+        return p
+    end
+    local report=tile(parent,'AfterAction',0,0,1,1,'0D1119',1)
+    report.Size=UDim2.fromScale(1,1);report.ZIndex=12
+    local veil=tile(report,'Shade',0,0,1,1,'0C1019',.02)
+    local grad=Instance.new('UIGradient')
+    grad.Transparency=NumberSequence.new({
+        NumberSequenceKeypoint.new(0,0),NumberSequenceKeypoint.new(.42,.049),
+        NumberSequenceKeypoint.new(.63,.21),NumberSequenceKeypoint.new(1,1)})
+    grad.Parent=veil
+    local board=tile(report,'Report',0,0,410,590,'0D1119',1)
+    board.AnchorPoint=Vector2.new(0,.5)
+    local zoom=Instance.new('UIScale');zoom.Parent=board
+    local function label(key,x,y,w,h,value,px,tint,heavy)
+        local l=Instance.new('TextLabel')
+        l.Name=key;l.Position=UDim2.fromOffset(x,y);l.Size=UDim2.fromOffset(w,h)
+        l.Text=value;l.TextSize=px;l.TextColor3=rgb(tint)
+        l.TextXAlignment=Enum.TextXAlignment.Left;l.BackgroundTransparency=1
+        l.Font=heavy and Enum.Font.GothamBlack or Enum.Font.GothamBold
+        l.Parent=board
+        return l
+    end
+    local badge=tile(board,'Anvil',35,56,42,25,white,1)
+    for i,row in {{0,0,43},{3,3,38},{8,6,27},{15,9,16},{17,12,12},{17,15,12},{14,18,18},{11,21,24}} do
+        tile(badge,'Forge',row[1],row[2],row[3],3,white)
+    end
+    tile(board,'Rule',89,51,1,35,muted,.33)
+    label('Unit',103,47,309,21,'FORGE FEDERATION',16,white,true)
+    label('Title',103,68,260,19,'작전 종료 보고서',14,muted)
+    label('Chapter',35,108,295,24,'CHAPTER 00',19,orange,true)
+    label('Mission',32,130,355,57,'조난 신호',48,white,true)
+    label('Success',35,187,270,33,'임무 완료',27,orange,true)
+    local function check(x,y)
+        tile(board,'Check',x,y+6,8,3,orange,0,45)
+        tile(board,'Check',x+4,y+4,15,3,orange,0,-48)
+    end
+    check(153,198)
+    for _,y in {232,370,456} do tile(board,'Line',35,y,349,1,muted,.38) end
+    label('Heading',36,241,264,30,'작전 결과',22,white,true)
+    for i,goal in {'화물칸 확보','강하 포드 탑승','행성 착륙 성공'} do
+        local y=280+(i-1)*30
+        local tick=tile(board,'Complete',42,y,19,19,orange)
+        tile(tick,'Interior',1,1,17,17,'141720')
+        check(43,y+3)
+        label('Objective'..i,76,y-4,290,26,goal,18,white)
+    end
+    tile(board,'Divide',201,385,1,57,muted,.65)
+    label('ClockLabel',38,381,162,21,resumed and '재개 후 임무 시간' or '임무 시간',15,muted)
+    label('ArmorLabel',231,381,144,21,'남은 장갑',15,muted)
+    local minutes=math.floor(elapsed/60)
+    label('MissionTime',37,402,162,41,string.format('%02d:%02d',minutes,math.floor(elapsed)%60),minutes>99 and 30 or 37,white,true)
+    label('RemainingArmor',230,402,156,41,string.format('%d%%',math.round(100*actor.hp/actor.maxHp)),37,white,true)
+    tile(board,'Brief',35,473,354,31,'12151D',.09)
+    tile(board,'Next',35,473,92,31,'393B41',.04)
+    tile(board,'Slash',134,474,5,29,orange,0,29)
+    label('NextTitle',46,473,82,31,'다음 작전',15,white)
+    label('Destination',154,473,235,31,'CHAPTER 01  채굴 시설 확보',15,white)
+    local back=Instance.new('TextButton')
+    back.Name='Hangar';back.Text='';back.BorderSizePixel=0;back.BackgroundColor3=rgb(orange)
+    back.Position=UDim2.fromOffset(35,524);back.Size=UDim2.fromOffset(272,46)
+    back.Parent=board
+    local caption=label('ReturnLabel',56,524,194,46,'격납고로 복귀',23,'090D13',true)
+    caption.ZIndex=2
+    tile(back,'Arrow',226,22,25,3,'090D13')
+    for _,side in {-1,1} do tile(back,'Tip',237,22+side*5,15,3,'090D13',0,-side*43) end
+    back.Activated:Connect(leave)
+    local frame=label('FrameID',0,0,218,29,'/   '..actor.frame.code..'  /  '..actor.frame.name,16,white)
+    frame.Parent=report;frame.AnchorPoint=Vector2.new(1,0);frame.TextXAlignment=Enum.TextXAlignment.Right
+    frame.TextStrokeTransparency=.45
+    local idScale=Instance.new('UIScale');idScale.Parent=frame
+    return function(size,age)
+        local sc=math.min(size.X/916,size.Y/590)
+        zoom.Scale=sc;idScale.Scale=sc
+        local reveal=unit(age/.38)
+        local left=math.max(0,(size.X-1050*sc)*.072)
+        board.Position=UDim2.new(0,left-23*sc*(1-reveal)^3,.5,0)
+        veil.Size=UDim2.new(0,left+568*sc,1,0)
+        frame.Position=UDim2.new(1,-25*sc,0,math.max(48,34*sc))
+        veil.BackgroundTransparency=.02+.42*(1-reveal)^2
+    end
+end
 local function uiFor(player)
     local gui=Instance.new('ScreenGui')
     gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -56,8 +147,6 @@ local function uiFor(player)
     trim(hint,UDim2.fromScale(0,.5),UDim2.fromOffset(3,46),'FFCE24')
     local skip=label(.88,.92,.2,.032,14);skip.BackgroundTransparency=1;skip.TextStrokeTransparency=.3
     skip.Text='Space   건너뛰기'
-    local clear=label(.5,.49,.67,.091,41,'FFF6E3')
-    clear.Text='CHAPTER 00   /   조난 신호 완료';clear.BackgroundTransparency=1;clear.Visible=false
     local pickup=Instance.new('CanvasGroup')
     pickup.Name='NewWeapon';pickup.Parent=gui;pickup.AnchorPoint=Vector2.new(.5,.5)
     pickup.Position=UDim2.fromScale(.5,.39);pickup.Size=UDim2.fromOffset(382,131)
@@ -110,7 +199,7 @@ local function uiFor(player)
         l.Text=t or ''
     end
     return {scale=scale,measure=measure,gui=gui,shade=shade,goal=goal,sub=sub,hint=hint,click=click,icon=icon,
-        waypoint=waypoint,show=show,skip=skip,clear=clear,award=award,spin=spin}
+        waypoint=waypoint,show=show,skip=skip,award=award,spin=spin}
 end
 local function pa(root)
     local v=Instance.new('AudioTextToSpeech');v.Parent=root
@@ -150,6 +239,9 @@ function P.start(h,cp)
     local booted,seenView,walked,swapped=nil,false,false,false
     local pickupTime,refitTime,changed=-100,-100,-1
     local skip=false
+    local report,reportAge
+    local resumed=cp>1
+    local elapsed=0
     local lights=game:GetService('Lighting')
     local ambient=lights.Ambient
     local suit=C(foot)
@@ -320,6 +412,7 @@ function P.start(h,cp)
         Input.MouseBehavior=Enum.MouseBehavior.Default;Input.MouseIconEnabled=true
     end
     function self:lost()
+        if report then return end
         paused=true
         table.clear(keys)
     end
@@ -329,6 +422,10 @@ function P.start(h,cp)
         elseif input.UserInputType==T.MouseButton2 then k='guard'
         elseif k==K.LeftShift or k==K.RightShift then k='dash' end
         if not down then keys[k]=nil;return end
+        if report then
+            if k==K.Return or k==K.Space or k==K.Backspace then self.complete=true end
+            return
+        end
         if k==K.P then paused=not paused;table.clear(keys);return end
         if paused then
             if k==K.R then self.restart=s.cp elseif k==K.Backspace then self.leave=true end
@@ -538,11 +635,25 @@ function P.start(h,cp)
             end
         elseif stage=='drop' then
             escape.step(t,dt)
-            if t>=Flight.duration then self.complete=true end
+            if t>=Flight.duration then
+                -- Record the checkpoint on arrival even if the pilot leaves the report open.
+                h.save(5)
+                gui.skip.Visible=false;show(gui.sub,nil)
+                Input.MouseBehavior=Enum.MouseBehavior.Default;Input.MouseIconEnabled=true
+                reportAge=0
+                report=missionReport(gui.gui,elapsed,a,resumed,function() self.complete=true end)
+                report(cam.ViewportSize,reportAge)
+            end
         end
     end
     function self:frame(dt)
         cam.CameraType=Enum.CameraType.Scriptable
+        if report then
+            reportAge+=dt
+            report(cam.ViewportSize,reportAge)
+            escape.hold(reportAge,dt)
+            return
+        end
         Input.MouseBehavior=paused and Enum.MouseBehavior.Default or Enum.MouseBehavior.LockCenter
         Input.MouseIconEnabled=paused
         if paused then
@@ -556,7 +667,7 @@ function P.start(h,cp)
         gui.measure.Scale=clamp(math.min(size.X/954,size.Y/683),.66,1.24)
         if skip then
             skip=false
-            if stage=='drop' then self.complete=true;return end
+            if stage=='drop' then t=Flight.duration end
             t=({wake=8.06,board=Board.duration,refit=5.39,intro=4.97})[stage] or t
         end
         g.inside=first
@@ -564,10 +675,11 @@ function P.start(h,cp)
         local stopped=stage=='play' and s.wait~=nil
         freeze(stopped)
         if stopped then dt=0 end
+        if stage=='play' or stage=='foot' then elapsed+=dt end
         tick+=dt;t+=dt
         for _,label in {gui.goal,gui.sub,gui.hint,gui.waypoint} do show(label,nil) end
         gui.shade.BackgroundTransparency=1;glow.Enabled=false;second.Enabled=false
-        gui.skip.Visible=stage~='foot' and stage~='play' and stage~='board' and (stage~='drop' or t<15)
+        gui.skip.Visible=stage~='foot' and stage~='play' and stage~='board' and (stage~='drop' or t<Flight.duration-.35)
         deck.flash.Brightness*=math.exp(-dt*8)
         for k,door in deck.hatches do
             local want=s[k].open and 1 or 0
@@ -627,7 +739,7 @@ function P.start(h,cp)
         elseif s.phase=='resupply' then msg='증원 접근 중   /   보급 상자를 부숴 탄약 확보'
         else msg=s.phase=='boss' and '화물칸 확보   /   BREAKER' or '잔여 병력 격퇴   /   '..(s.phase=='wave' and '2' or '3')..' · 3' end
         show(gui.goal,not s.wait and not s.dead and msg or nil)
-        g.rounds=s.phase~='cargo' and (launcherOn and ('일제 발사기   × '..s.bonus) or (s.ammo..' / 96')) or nil
+        g.ammoCount=s.ammo;g.salvoCount=s.bonus
         local nearby
         for _,item in s.loot do
             local range,theta=M.relative(a,item)
@@ -680,7 +792,7 @@ function P.start(h,cp)
             show(gui.hint,hints[w])
         end
         g.hideMark=stopped or gui.waypoint.Visible and s.phase=='wave'
-        g.ship=true;g.shipWeapon=s.phase=='cargo' and '작업용 집게' or (not melee and launcherOn and '일제 발사기   [F]' or nil);g.noTarget=not b;g.assist=b and tracking and not melee and M.assist(a,b)
+        g.ship=true;g.shipWeapon=s.phase=='cargo' and '작업용 집게' or nil;g.noTarget=not b;g.assist=b and tracking and not melee and M.assist(a,b)
         local aimed=crate and M.vertical(a,{kind='supply'},depth,melee) and (not melee or depth<17)
             or b and math.abs(ang)<.83 and M.vertical(a,b,dist,melee)
                 and (melee and dist<=a.tool.reach or not melee and dist<=a.gun.reach and math.abs(math.sin(ang)*dist)<4.1)

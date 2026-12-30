@@ -7,7 +7,7 @@ from struct import unpack_from
 from xml.etree import ElementTree as ET
 from collections import Counter
 
-place=Path("dist/Mechfight-v0.8.6.rbxl").read_bytes()
+place=Path("dist/Mechfight-v0.8.7.rbxl").read_bytes()
 def inspect(place):
     assert place[:16]==b'<roblox!\x89\xff\r\n\x1a\n\0\0'
     classes,instances=unpack_from('<II',place,16)
@@ -87,9 +87,10 @@ def geometry(blob):
     assert len(raw)==start+nt*12
     return raw[:start],raw[start::4],raw[start+1::4]
 _,_,v082=inspect(Path('dist/Mechfight-v0.8.2.rbxl').read_bytes())
-for k in 'Combat ShipMotor BalanceConfig Distress Rig Motion Direction Boarding Flight PilotArms Audio Finish DuelNet DuelHub MatchQueue MatchService'.split():
+for k in 'Combat ShipMotor BalanceConfig Distress Rig Motion Direction Boarding PilotArms Audio Finish DuelNet DuelHub MatchQueue MatchService'.split():
     assert v082[k.encode()]==current[k.encode()],k
-print('PASS v0.8.2 motion, cinematics, story, combat, rig, FX audio and PvP modules unchanged')
+assert v082[b'Flight']==inspect(Path('dist/Mechfight-v0.8.6.rbxl').read_bytes())[2][b'Flight']
+print('PASS v0.8.2 motion, boarding, story, combat, rig, FX audio and PvP modules unchanged')
 assets=list(json.loads(Path('build/proxy.json').read_text()))
 assert len(assets)==14
 for k in assets:

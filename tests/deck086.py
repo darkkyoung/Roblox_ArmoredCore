@@ -5,7 +5,7 @@ import numpy as np
 from collections import Counter
 exec(Path('tests/check_place.py').read_text().split('sources,instances,current=inspect')[0])
 _,_,prior=inspect(Path('dist/Mechfight-v0.8.5.rbxl').read_bytes())
-source,_,now=inspect(place)
+source,_,now=inspect(Path('dist/Mechfight-v0.8.6.rbxl').read_bytes())
 codes='Bulkhead Breach Strafe Loom Dam Carcass Husk Peel CraneFall Shear Seal'.split()
 assert set(now)-set(prior)=={x.encode() for x in codes} and not set(prior)-set(now)
 for name,value in prior.items():

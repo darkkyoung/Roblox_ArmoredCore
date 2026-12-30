@@ -15,11 +15,16 @@ for key in (b'CargoDeck',b'Prologue'):
 for f in Path('src').glob('*.luau'):
     data=f.read_bytes()
     assert data in latest,f
-    body=current[f.stem.encode()] if f.stem in ('CargoDeck','Prologue') else data.replace(b'0.8.6',b'0.8.5')
+    if f.name=='Pilot.client.luau':
+        body=next(s for s in src if b'local function camera(dt,d,a,view' in s)
+    elif f.stem in ('CargoDeck','Prologue','Flight','Panel'):
+        body=current[f.stem.encode()]
+    else:
+        body=data.replace(b'0.8.7',b'0.8.5')
     assert body in src,f
     if f.stem not in ('Brawler','Panel'):
         assert body.replace(b'0.8.5',b'0.8.4') in previous,f
-print('PASS unchanged gameplay, balance, animation, first person pose, input and multiplayer sources')
+print('PASS historical armory comparison, current embedded sources and unchanged gameplay modules')
 def raw(model,name):
     return b64decode(json.loads(model[name.encode()][7:]))
 def decode(model,name):

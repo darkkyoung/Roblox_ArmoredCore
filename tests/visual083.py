@@ -17,6 +17,9 @@ for n in ('D07_ORM','D07_Normal','D07_Paint'):
 # The earlier client should have the exact same input handlers and recoil curves.
 pilot=next(u for u in prev if b'local function camera(dt,d,a,view' in u)
 src=Path('src/Pilot.client.luau').read_bytes()
+# Only a UI callback on a real round and the V lock after the bell are new in these sections.
+src=src.replace(b'if key==K.V and not g.result then',b'if key==K.V then')
+src=b''.join(x for x in src.splitlines(True) if b'ui:shot()' not in x)
 for start,stop in [(b'Input.InputBegan:Connect',b'local cameraClearance'),(b'local function steering',b'local enemy08'),(b'local function event(',b'local occluded=')]:
     assert src[src.index(start):src.index(stop)]==pilot[pilot.index(start):pilot.index(stop)]
 r=ET.parse('build/inspect.rbxlx')

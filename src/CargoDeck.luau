@@ -169,8 +169,9 @@ function Deck.build(D,s,loader,template,small)
         table.insert(o.power,{lamp=l,pos=p.Position,on=range+130,off=range+155})
         return l
     end
-    local function light(cf,tint,range,b,flash)
+    local function light(cf,tint,range,b,flash,indirect)
         local p=part(cf,5,.42,1.1,tint,true)
+        if indirect then p.Transparency=1 end
         local l=supply(p,tint,range,b)
         if flash then table.insert(o.lamps,l) end
     end
@@ -216,17 +217,17 @@ function Deck.build(D,s,loader,template,small)
             local tint=t>=520 and 'D7E6FF' or cream
             light(cf*C(0,24,0),tint,46,t>=520 and 2.2 or 1.9)
             for _,j in {-1,1} do part(cf*C(0,24,j*1.8),9,.28,.9,tint,true) end
-            part(cf*C(0,24.6,0),11,.72,6,dark)
-            part(cf*C(0,28,0),.5,7,.5,iron)
+            part(cf*C(0,24.48,0),11,.78,6,dark)
+            part(cf*C(0,28.3,0),.5,7.55,.5,iron)
         else
             -- Recess emergency lamps in the underside of a hanging service channel.
-            part(cf*C(-10,23.98,0),.32,13.95,.4,iron)
+            part(cf*C(-10,24.51,0),.32,15.2,.4,iron)
             part(cf*C(-10,16.59,0),2.61,.857,1.14,dark)
             local relay=part(cf*C(-10,16.09,0),1.92,.38,.87,'FF5930',true)
-            part(cf*C(6,25.56,0),.373,11.91,.41,steel)
+            part(cf*C(6,25.83,0),.373,12.68,.41,steel)
             part(cf*C(6,19.57,0),7.83,.571,2.13,dark)
             table.insert(o.lamps,supply(relay,'FF6033',27,1.05))
-            light(cf*C(6,19,0),'B7D7EE',41,1.32)
+            light(cf*C(6,19.12,0),'B7D7EE',41,1.32)
             for _,j in {-1,1} do
                 for k=-1,1 do
                     part(cf*C(j*12.8,.045,k*12),.16,.055,5,'7AC0D2',true)
@@ -264,6 +265,8 @@ function Deck.build(D,s,loader,template,small)
         part(cf*C(0,11,-18),21,24,2,dark)
         part(cf*C(0,-.5,-9),21,1,18,steel)
         part(cf*C(0,22,-9),21,1,18,dark)
+        part(cf*C(0,19,-8),.42,5.8,.54,steel,false,'Alarm conduit')
+        part(cf*C(0,16.36,-8),6,.46,1.52,dark)
         light(cf*C(0,16,-8),red,20,1.5)
     end
     -- Aft EVAC hatch doubles as Breaker's entrance. No freestanding gate.
@@ -274,7 +277,9 @@ function Deck.build(D,s,loader,template,small)
     beamLamp.Angle=75;beamLamp.Range=52;beamLamp.Brightness=2.15
     beamLamp.Color=color('DBE9FF');beamLamp.Face=Enum.NormalId.Front;beamLamp.Parent=o.head
     o.headlight=beamLamp
-    o.flash=lamp(part(at(-13,12,13),.2,.2,.2,'FFAA56',true),'FFB06A',43,0)
+    local source=part(at(-13,12,13),.2,.2,.2,'FFAA56',true,'Impact light')
+    source.Transparency=1
+    o.flash=lamp(source,'FFB06A',43,0)
     o.carrier=prop('Freighter',C(0,-120,0))
     for i,spot in D.lifts do
         local cf=at(spot[1],0,spot[2])
@@ -390,14 +395,17 @@ function Deck.build(D,s,loader,template,small)
         local cf=at(x,25,t)
         part(cf,94,3,3,amber,false,'Bridge')
         part(cf*C(0,1.7,0),94,.4,4,dark)
+        for _,j in {-1,1} do
+            part(cf*C(j*39,4.35,0),1.45,6.12,2.45,steel,false,'Gantry tie')
+        end
         prop('Hoist',cf*C(20,-2,0))
         for j=-3,3 do prop('Truss',cf*C(12*j,3,0)) end
     end
     beam(0,35)
     for i,p in D.cargo do
         if p[2]<=90 or small then continue end
-        local cf=at(p[1],5.35,p[2])
         local key=(i==2 or i==3 or i==10) and 'Pallet' or 'Freight'
+        local cf=at(p[1],key=='Pallet' and 5.21 or 5.28,p[2])
         local n=prop(key,cf)
         box(n,'Proxy',cf,14,10.5,16,iron)
         o.cover[#o.cover+1]={model=n,x=p[1],z=D.z(p[2])}
@@ -418,11 +426,11 @@ function Deck.build(D,s,loader,template,small)
                 part(endWall*A(0,0,j*.14),5.2,23,2.7,dark)
                 part(endWall*C(0,4,1.5),2.6,.45,.26,'DA5D33',true)
             end
-            part(at(j*36,23,594)*A(0,0,j*.29),2,18,2,'A95B26')
+            part(at(j*36,23.45,594)*A(0,0,j*.29),2,18,2,'A95B26')
         end
         -- Work lights on the crane and the EVAC sill give the red armour a cool edge.
-        light(at(0,23.05,584),'D2E5FF',39,1.18)
-        light(at(81,23.04,307),'F7DEB4',33,1.23)
+        light(at(0,23.34,584),'D2E5FF',39,1.18)
+        light(at(81,23.34,307),'F7DEB4',33,1.23)
         for _,j in {-1,1} do
             local cross=at(56*j,16.2,655.32)
             part(cross,31,5.15,1.03,iron)
@@ -442,7 +450,7 @@ function Deck.build(D,s,loader,template,small)
             local b=s[k];local cf=C(b.x,0,b.z);local m=group(o.root,k)
             for _,j in {-1,1} do
                 part(cf*C(18*j,12,0),3,24,3,'A95723')
-                part(cf*C(16*j,8,0),.54,15,.8,cream,true)
+                part(cf*C(16.33*j,8,0),.54,15,.8,cream,true)
             end
             if k=='debris' then
                 if not hull(o,'Dam',m,cf) then
@@ -514,7 +522,7 @@ function Deck.build(D,s,loader,template,small)
         soot(scenery,at(-49,0,52),18,12)
         prop('Hoist',at(-24,9,50)*A(.2,0,.85))
         for _,j in {-1,1} do
-            part(at(j*12,9,36),2,18,3,amber)
+            part(at(j*12,11.8,36),2,23.7,3,amber)
             part(at(j*12,2,36),3.4,4,4,dark)
             local cf=at(80+j*15,0,300)
             local orient=A(0,j<0 and 0 or math.pi,0)
@@ -552,12 +560,17 @@ function Deck.build(D,s,loader,template,small)
             box(n,'Proxy',cf*C(0,10,-8),20,20,4,amber)
             for _,j in {-1,1} do
                 box(n,'Proxy',cf*C(j*10,10,0),3,20,16,iron)
-                part(cf*C(j*7,8,9),.42,15,.6,i==4 and 'F6FFFF' or amber,true)
+                part(cf*C(j*7.65,8,8.71),1.31,16,1.65,dark,false,'Pod jamb')
+                part(cf*C(j*7.08,8,9.49),.42,15,.6,i==4 and 'F6FFFF' or amber,true)
                 part(cf*C(j*8,.12,15),1,.22,18,steel)
             end
             part(cf*C(0,.18,14),14,.4,11,iron)
             -- The rising shutter of 04 used to cover its number.
             local plate=i==4 and 13.337 or 9.484
+            if i~=4 then
+                -- Seat the ID bracket on the lintel even without an EscapePod mesh.
+                part(cf*C(0,19.55,7.07),18.9,1.8,4.36,dark,false,'Pod lintel')
+            end
             if i==4 then
                 part(cf*C(0,24.551,12.42),16.57,14.926,1.041,dark)
                 for _,j in {-1,1} do
@@ -587,15 +600,26 @@ function Deck.build(D,s,loader,template,small)
             end
         end
         for _,j in {-1,1} do
+            part(at(16+j*6.57,10,799),.45,5,.65,dark)
+            part(at(16+j*7.56,10,799),1.96,.68,.53,steel)
+            part(at(16+j*7.23,13,804),2.68,9.55,1.19,dark)
+            part(at(16+j*6,2,794),.81,4,.8,steel)
             for i=0,3 do
                 part(at(16+j*6.36,8.44+i*1.006,799),.354,.664,.351,i==3 and cream or '6BE5EE',true)
             end
             part(at(16+j*6,13,804),.53,9,.46,'78DBEB',true)
-            part(at(16+j*6,2,794),.52,3,.42,'F9EB8A',true)
+            part(at(16+j*6,2,793.62),.52,3,.42,'F9EB8A',true)
         end
         o.podDoor=part(at(16,24,792),15,16,.8,amber)
-        light(at(16,12,789),'D6F4FF',28,3)
-        light(at(0,11,679),'E4FBFF',37,4)
+        -- These are fill sources in the driving lane, not visible luminaires.
+        light(at(16,12,789),'D6F4FF',28,3,false,true)
+        light(at(0,11,679),'E4FBFF',37,4,false,true)
+        for _,j in {-1,1} do
+            part(at(j*14.65,18.44,679.5),1.25,.74,28,iron,false,'Evac rail')
+            for _,d in {668,691} do
+                part(at(j*14.65,25.32,d),.71,13.72,1.2,steel,false,'Evac hanger')
+            end
+        end
         for j=1,6 do part(at(0,18,662+j*5),30,.4,1,'E7FFFF',true) end
         for i=1,2 do
             local n=prop('Clamp',C(0,-60,0));o.clamps[i]=n
@@ -629,7 +653,7 @@ function Deck.drive(arm,pose)
     end
 end
 function Deck.loot(o,p)
-    local m=group(o.root,'Supply');local cf=C(p.x,2.25,p.z)
+    local m=group(o.root,'Supply');local cf=C(p.x,2.215,p.z)
     local c=p.kind=='ammo' and 'FDD245' or p.kind=='repair' and '57FFB9' or '65DFFF'
     if not detail(o,'Kit',m,cf) then
         box(m,'Case',cf,7,4.5,5,dark)

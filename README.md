@@ -1,4 +1,15 @@
-# FILAMENT · MECHFIGHT v0.8.6
+# FILAMENT · MECHFIGHT v0.8.7
+
+[**Mechfight-v0.8.7.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.7.rbxl) · [변경 내역과 테스트 안내](docs/v0.8.7.md) · [지난 버전](dist)
+
+Roblox Studio에서 파일을 열고 **F5**로 시작한다. 격납고에서는 **싱글 → 00 조난 신호**로 챕터를 다시 플레이할 수 있다.
+
+- 무기 이름과 남은 탄약을 크게 표시한다. 발사할 때마다 탄피 아이콘과 숫자가 반짝인다.
+- 1대1 경기가 끝나면 카메라가 승자를 비춘다. 승자의 이름과 기체, 승부가 갈린 이유, 양쪽의 남은 장갑을 확인할 수 있다.
+- 04번 포드가 역추진으로 착륙하고 D07이 지상으로 걸어 나온다. 작전 종료 보고서에서 **격납고로 복귀**를 누르면 된다.
+- 화물선의 조명과 배선, 포드 표지판, 인양 장치 등의 고정 위치를 조정했다. 전투 판정과 이동, 무기 성능, 입력, 타격 효과는 v0.8.6을 유지한다.
+
+## v0.8.6 · 피격된 화물선
 
 [**Mechfight-v0.8.6.rbxl 바로 다운로드**](https://github.com/darkkyoung/Roblox_ArmoredCore/raw/refs/heads/main/dist/Mechfight-v0.8.6.rbxl) · [전후 비교와 최적화 결과](docs/v0.8.6.md) · [Blender 장면과 부품](models/v0.8.6) · [지난 버전](dist)
 
